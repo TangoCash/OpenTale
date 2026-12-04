@@ -379,3 +379,29 @@ function showDualContentModal(title, tab1Title, tab1Content, tab2Title, tab2Cont
 
     bsModal.show();
 }
+
+/**
+ * Streamed AI responses end with {"error": "..."} when the model call fails
+ * (the server then saves nothing). Show it once per page load burst.
+ */
+let _lastStreamError = { text: '', at: 0 };
+function showStreamError(message) {
+    const now = Date.now();
+    if (message === _lastStreamError.text && now - _lastStreamError.at < 2000) return;
+    _lastStreamError = { text: message, at: now };
+    console.error('AI stream error:', message);
+    alert('Generation failed — nothing was saved.\n\n' + message);
+}
+
+/** Non-fatal notes sent at the end of a stream, e.g. {"warning": "..."} from the outline parser. */
+function showStreamWarning(message) {
+    console.warn('AI stream warning:', message);
+    alert('Note:\n\n' + message);
+}
+
+/** Handle the error/warning parts of one parsed stream event. Returns true if it was an error. */
+function handleStreamNotice(data) {
+    if (data && data.warning) showStreamWarning(data.warning);
+    if (data && data.error) { showStreamError(data.error); return true; }
+    return false;
+}

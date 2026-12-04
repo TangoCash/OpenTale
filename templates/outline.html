@@ -264,6 +264,7 @@ $(document).ready(function() {
                             try {
                                 const jsonData = event.substring(6); // Remove 'data: ' prefix
                                 const data = JSON.parse(jsonData);
+                                if (handleStreamNotice(data) || data.content === undefined) return;
                                 
                                 if (data.content === '[DONE]') {
                                     // This will be handled by the done flag
@@ -348,6 +349,7 @@ $(document).ready(function() {
                             try {
                                 const jsonData = event.substring(6); // Remove 'data: ' prefix
                                 const data = JSON.parse(jsonData);
+                                if (handleStreamNotice(data) || data.content === undefined) return;
                                 
                                 if (data.content === '[DONE]') {
                                     // Streaming complete
@@ -429,7 +431,8 @@ $(document).ready(function() {
             type: 'POST',
             url: '/save_outline',
             data: $(this).serialize(),
-            success: function() {
+            success: function(response) {
+                if (response && response.warning) showStreamWarning(response.warning);
                 $('#savingIndicator').addClass('d-none');
                 $('#savedIndicator').removeClass('d-none');
                 $('#saveOutlineBtn').prop('disabled', false);
@@ -460,6 +463,7 @@ $(document).ready(function() {
             },
             success: function(response) {
                 if(response.success) {
+                    if (response.warning) showStreamWarning(response.warning);
                     // Refresh the page to show chapter navigation
                     location.reload();
                 } else {

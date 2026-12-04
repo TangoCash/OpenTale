@@ -1,0 +1,525 @@
+"""Chapter writing, review, inline editing, scenes, action beats and research."""
+
+import json
+import os
+
+from flask import Blueprint, Response, jsonify, render_template, request
+
+import prompts
+from agents import REVISION_AGENT_LABELS, REVISION_AGENTS
+from config import _load_config_file
+from project import TEXT_EXTENSION, paths
+from routes.common import fmt_user, make_agents
+from storage import (
+    book_language,
+    find_chapter,
+    get_action_beats,
+    get_chapter_settings,
+    get_chapters,
+    get_characters,
+    get_master_prompt,
+    get_paginated_chapters,
+    get_paginated_chapters_from_request,
+    get_previous_chapter_context,
+    get_world_theme,
+    read_text,
+    update_chapter_settings,
+    write_text,
+)
+from streaming import stream_llm, stream_payloads
+
+bp = Blueprint("chapters", __name__)
+
+
+def _not_found_json(chapter_number):
+    return Response(
+        json.dumps({"error": f"Chapter {chapter_number} not found"}),
+        status=404,
+        mimetype="application/json",
+    )
+
+
+def _min_tokens(min_words) -> int:
+    return int(int(min_words) / 0.75)
+
+
+def _chapter_outline(chapter_data, additional_context):
+    if additional_context:
+        return f"{chapter_data['prompt']}\n\n{additional_context}"
+    return chapter_data["prompt"]
+
+
+def _research_brief(agents, chapter_number, chapter_data, chapter_outline, world_theme, characters):
+    """Fetch a research brief when the research agent is enabled. Never raises."""
+    cfg = _load_config_file()
+    host = (cfg.get("searxng_host") or "").strip()
+    if not (cfg.get("research_agent_enabled", False) and host):
+        return ""
+    try:
+        results = agents.fetch_research_results(
+            host, chapter_data["title"], chapter_outline, world_theme, characters
+        )
+        brief = agents.generate_research_brief(
+            chapter_data["title"], chapter_outline, world_theme, characters, results
+        )
+        write_text(paths().chapter_file(chapter_number, "research_brief"), brief)
+        return brief
+    except Exception:
+        return ""  # research must never block chapter generation
+
+
+# ---------------------------------------------------------------- chapter page
+
+@bp.route("/chapter/<int:chapter_number>", methods=["GET", "POST"])
+def chapter(chapter_number):
+    """Show a chapter (GET) or generate it without streaming (POST)."""
+    chapters = get_chapters()
+    chapter_data = find_chapter(chapters, chapter_number)
+    if not chapter_data:
+        return render_template("error.html", message=f"Chapter {chapter_number} not found")
+
+    if request.method == "POST":
+        form = request.form
+        point_of_view = form.get("point_of_view", "Third-person limited")
+        tense = form.get("tense", "Past tense")
+        min_words = form.get("min_words", "5000")
+        update_chapter_settings(
+            chapter_number, point_of_view=point_of_view, tense=tense, min_words=min_words
+        )
+
+        world_theme = get_world_theme()
+        agents = make_agents(chapters)
+        agents.create_agents(world_theme, len(chapters))
+        user_prompt = fmt_user(
+            prompts.CHAPTER_GENERATION_PROMPT,
+            master_prompt=form.get("master_prompt", ""),
+            chapter_number=chapter_number,
+            chapter_title=chapter_data["title"],
+            chapter_outline=_chapter_outline(chapter_data, form.get("additional_context", "")),
+            world_theme=world_theme,
+            relevant_characters=get_characters(),
+            scene_details="",
+            action_beats=form.get("action_beats_content", ""),
+            previous_context=get_previous_chapter_context(chapter_number),
+            research_brief="",
+            point_of_view=point_of_view,
+            tense=tense,
+            min_words=min_words,
+            min_tokens=_min_tokens(min_words),
+            language=book_language(),
+        )
+        content = agents.generate_content("writer", user_prompt).strip()
+        write_text(paths().chapter_file(chapter_number), content)
+        return jsonify({"chapter_content": content})
+
+    style = get_chapter_settings(chapter_number)
+    return render_template(
+        "chapter.html",
+        chapter=chapter_data,
+        chapter_content=read_text(paths().chapter_file(chapter_number)),
+        action_beats_content=get_action_beats(chapter_number),
+        chapters=chapters,
+        chapters_paginated=get_paginated_chapters_from_request(request, chapters, chapter_number),
+        master_prompt=get_master_prompt(),
+        **style,
+    )
+
+
+def _handle_chapter_stream(chapter_number, agent_name):
+    """Stream a chapter from the writer, or run the multi-agent review ("editor")."""
+    chapters = get_chapters()
+    chapter_data = find_chapter(chapters, chapter_number)
+    if not chapter_data:
+        return _not_found_json(chapter_number)
+
+    data = request.json or {}
+    master_prompt = data.get("master_prompt", "")
+    point_of_view = data.get("point_of_view", "Third-person limited")
+    tense = data.get("tense", "Past tense")
+    min_words = data.get("min_words", "5000")
+    action_beats = data.get("action_beats_content", "")
+    show_prompt = data.get("show_prompt", False)
+    chapter_content = data.get("chapter_content", "")
+    update_chapter_settings(
+        chapter_number, point_of_view=point_of_view, tense=tense, min_words=min_words
+    )
+
+    world_theme = get_world_theme()
+    characters = get_characters()
+    previous_context = get_previous_chapter_context(chapter_number)
+    language = book_language()
+    chapter_outline = _chapter_outline(chapter_data, data.get("additional_context", ""))
+
+    agents = make_agents(chapters)
+    agents.create_agents(world_theme, len(chapters))
+
+    research_brief = "" if show_prompt else _research_brief(
+        agents, chapter_number, chapter_data, chapter_outline, world_theme, characters
+    )
+    p = paths()
+
+    # Editor -> multi-agent revision pipeline
+    if agent_name == "editor":
+        revision_context = {
+            "chapter_number": chapter_number,
+            "chapter_title": chapter_data["title"],
+            "chapter_content": chapter_content,
+            "chapter_outline": chapter_outline,
+            "world_theme": world_theme,
+            "characters": characters,
+            "action_beats": action_beats,
+            "previous_context": previous_context,
+            "research_brief": research_brief,
+            "master_prompt": master_prompt,
+            "point_of_view": point_of_view,
+            "tense": tense,
+            "min_words": min_words,
+            "language": language,
+        }
+        if show_prompt:
+            pipeline = "Chapter Review Pipeline (multi-agent):\n\n" + "\n".join(
+                f"{i}. {REVISION_AGENT_LABELS.get(name, name)}"
+                for i, name in enumerate(REVISION_AGENTS, 1)
+            )
+            system_prompt = (
+                pipeline
+                + "\n\n--- First agent system prompt ---\n\n"
+                + agents.system_prompts.get(REVISION_AGENTS[0], "")
+            )
+            user_prompt = agents._build_revision_prompt(
+                chapter_number=chapter_number,
+                chapter_title=chapter_data["title"],
+                chapter_content=chapter_content,
+                chapter_outline=chapter_outline,
+                world_theme=world_theme,
+                characters=characters,
+                action_beats=action_beats,
+                previous_context=previous_context,
+                research_brief=research_brief,
+                master_prompt=master_prompt,
+                point_of_view=point_of_view,
+                tense=tense,
+                min_words=min_words,
+                language=language,
+            )
+            return jsonify({"system_prompt": system_prompt, "user_prompt": user_prompt})
+
+        editor_path = p.chapter_file(chapter_number, "editor")
+        return stream_payloads(
+            agents.revise_chapter_stream(revision_context),
+            lambda text: write_text(editor_path, text),
+        )
+
+    # Writer -> single-agent chapter generation
+    user_prompt = fmt_user(
+        prompts.CHAPTER_GENERATION_PROMPT,
+        master_prompt=master_prompt,
+        chapter_number=chapter_number,
+        chapter_title=chapter_data["title"],
+        chapter_outline=chapter_outline,
+        world_theme=world_theme,
+        relevant_characters=characters,
+        scene_details="",
+        action_beats=action_beats,
+        previous_context=previous_context,
+        research_brief=research_brief,
+        point_of_view=point_of_view,
+        tense=tense,
+        min_words=min_words,
+        min_tokens=_min_tokens(min_words),
+        language=language,
+    )
+    if show_prompt:
+        return jsonify({
+            "system_prompt": agents.system_prompts.get(agent_name, ""),
+            "user_prompt": user_prompt,
+        })
+
+    chapter_path = p.chapter_file(chapter_number)
+    return stream_llm(
+        agents.generate_content_stream(agent_name, user_prompt),
+        lambda text: write_text(chapter_path, text),
+    )
+
+
+@bp.route("/chapter_stream/<int:chapter_number>", methods=["POST"])
+def chapter_stream(chapter_number):
+    return _handle_chapter_stream(chapter_number, "writer")
+
+
+@bp.route("/chapter_editor_stream/<int:chapter_number>", methods=["POST"])
+def chapter_editor_stream(chapter_number):
+    return _handle_chapter_stream(chapter_number, "editor")
+
+
+@bp.route("/chapter_editor/<int:chapter_number>", methods=["GET"])
+def chapter_editor(chapter_number):
+    chapters = get_chapters()
+    chapter_data = find_chapter(chapters, chapter_number)
+    if not chapter_data:
+        return render_template("error.html", message=f"Chapter {chapter_number} not found")
+
+    p = paths()
+    editor_path = p.chapter_file(chapter_number, "editor")
+    style = get_chapter_settings(chapter_number)
+    return render_template(
+        "chapter_editor.html",
+        chapter=chapter_data,
+        chapters=chapters,
+        chapters_paginated=get_paginated_chapters_from_request(request, chapters, chapter_number),
+        original_chapter_content=read_text(p.chapter_file(chapter_number), strip=False),
+        chapter_content=read_text(editor_path, strip=False),
+        has_review=os.path.exists(editor_path),
+        previous_context=get_previous_chapter_context(chapter_number),
+        master_prompt=get_master_prompt(),
+        action_beats_content=get_action_beats(chapter_number),
+        min_tokens=_min_tokens(style["min_words"]),
+        **style,
+    )
+
+
+# ---------------------------------------------------------------- inline editor
+
+def _inline_stream(agent_name, prompt_template, user_input):
+    data = request.json or {}
+    context = data.get("context", "")
+    if not context:
+        return Response(json.dumps({"error": "No context provided"}), status=400, mimetype="application/json")
+    agents = make_agents()
+    agents.create_agents("", 0)
+    user_prompt = fmt_user(prompt_template, context=context, user_input=user_input, action_beats="")
+    return stream_llm(agents.generate_content_stream(agent_name, user_prompt))
+
+
+@bp.route("/inline_llm_continue_stream", methods=["POST"])
+def inline_llm_continue_stream():
+    return _inline_stream("inline_continuer", prompts.INLINE_CONTINUE_PROMPT, "")
+
+
+@bp.route("/inline_llm_revise_stream", methods=["POST"])
+def inline_llm_revise_stream():
+    user_prompt = (request.json or {}).get("user_prompt", "")
+    return _inline_stream("inline_reviser", prompts.INLINE_REVISE_PROMPT, user_prompt)
+
+
+# ---------------------------------------------------------------- saving
+
+@bp.route("/save_chapter/<int:chapter_number>", methods=["POST"])
+def save_chapter(chapter_number):
+    write_text(paths().chapter_file(chapter_number), request.form.get("chapter_content", "").strip())
+    return jsonify({"success": True})
+
+
+@bp.route("/save_chapter_editor/<int:chapter_number>", methods=["POST"])
+def save_chapter_editor(chapter_number):
+    write_text(
+        paths().chapter_file(chapter_number, "editor"),
+        request.form.get("chapter_content", "").strip(),
+    )
+    return jsonify({"success": True})
+
+
+@bp.route("/save_master_prompt", methods=["POST"])
+def save_master_prompt():
+    write_text(paths().master_prompt_file, request.form.get("master_prompt", ""))
+    return jsonify({"success": True})
+
+
+@bp.route("/save_chapter_style/<int:chapter_number>", methods=["POST"])
+def save_chapter_style(chapter_number):
+    data = request.json or {}
+    update_chapter_settings(
+        chapter_number,
+        point_of_view=data.get("point_of_view"),
+        tense=data.get("tense"),
+        min_words=data.get("min_words"),
+    )
+    return jsonify({"success": True})
+
+
+# ---------------------------------------------------------------- scenes
+
+def _scene_number(filename: str) -> int:
+    return int(filename.split("_")[1].split(".")[0])
+
+
+@bp.route("/scene/<int:chapter_number>", methods=["GET", "POST"])
+def scene(chapter_number):
+    chapters = get_chapters()
+    p = paths()
+    chapter_data = find_chapter(chapters, chapter_number) or {
+        "chapter_number": chapter_number,
+        "title": f"Chapter {chapter_number}",
+        "prompt": "Chapter content from file"
+        if os.path.exists(p.chapter_file(chapter_number))
+        else "No chapter outline available",
+    }
+    scene_dir = p.scenes_dir(chapter_number)
+
+    if request.method == "POST":
+        world_theme = get_world_theme()
+        agents = make_agents(chapters)
+        agents.create_agents(world_theme, len(chapters) if chapters else 1)
+        user_prompt = fmt_user(
+            prompts.SCENE_GENERATION_PROMPT,
+            chapter_number=chapter_number,
+            chapter_title=chapter_data.get("title", f"Chapter {chapter_number}"),
+            chapter_outline=chapter_data.get("prompt", ""),
+            world_theme=world_theme,
+            relevant_characters=get_characters(),
+            previous_context=get_previous_chapter_context(chapter_number),
+            language=book_language(),
+        )
+        scene_content = agents.generate_content("writer", user_prompt)
+        os.makedirs(scene_dir, exist_ok=True)
+        existing = [f for f in os.listdir(scene_dir) if f.endswith(TEXT_EXTENSION)]
+        write_text(os.path.join(scene_dir, f"scene_{len(existing) + 1}{TEXT_EXTENSION}"), scene_content)
+        return jsonify({"scene_content": scene_content})
+
+    scenes = []
+    if os.path.exists(scene_dir):
+        files = sorted(
+            (f for f in os.listdir(scene_dir) if f.endswith(TEXT_EXTENSION)), key=_scene_number
+        )
+        for filename in files:
+            number = _scene_number(filename)
+            content = read_text(os.path.join(scene_dir, filename), strip=False)
+            first = content.split("\n")[0] if content else ""
+            title = (first[:30] + "...") if len(first) > 30 else (first or f"Scene {number}")
+            scenes.append({"number": number, "title": title, "content": content})
+    return render_template("scene.html", chapter=chapter_data, scenes=scenes)
+
+
+# ---------------------------------------------------------------- action beats
+
+@bp.route("/save_action_beats/<int:chapter_number>", methods=["POST"])
+def save_action_beats(chapter_number):
+    write_text(
+        paths().chapter_file(chapter_number, "action_beats"),
+        request.form.get("action_beats_content", "").strip(),
+    )
+    return jsonify({"success": True})
+
+
+@bp.route("/action_beats_chat/<int:chapter_number>", methods=["GET"])
+def action_beats_chat(chapter_number):
+    chapters = get_chapters()
+    chapter_data = find_chapter(chapters, chapter_number)
+    if not chapter_data:
+        return render_template("error.html", message=f"Chapter {chapter_number} not found")
+    return render_template(
+        "action_beats_chat.html",
+        chapter=chapter_data,
+        action_beats_content=get_action_beats(chapter_number),
+        chapters=chapters,
+    )
+
+
+@bp.route("/action_beats_chat_stream/<int:chapter_number>", methods=["POST"])
+def action_beats_chat_stream(chapter_number):
+    chapters = get_chapters()
+    chapter_data = find_chapter(chapters, chapter_number)
+    if not chapter_data:
+        return _not_found_json(chapter_number)
+    data = request.json or {}
+    world_theme = get_world_theme()
+    agents = make_agents(chapters)
+    agents.create_agents(world_theme, len(chapters) if chapters else 1)
+    return stream_llm(agents.generate_chat_response_action_beats_stream(
+        data.get("chat_history", []),
+        chapter_data.get("prompt", ""),
+        world_theme,
+        get_characters(),
+        data.get("message", ""),
+    ))
+
+
+@bp.route("/finalize_action_beats_stream/<int:chapter_number>", methods=["POST"])
+def finalize_action_beats_stream(chapter_number):
+    chapters = get_chapters()
+    chapter_data = find_chapter(chapters, chapter_number)
+    if not chapter_data:
+        return _not_found_json(chapter_number)
+    data = request.json or {}
+    world_theme = get_world_theme()
+    agents = make_agents(chapters)
+    agents.create_agents(world_theme, len(chapters) if chapters else 1)
+    beats_path = paths().chapter_file(chapter_number, "action_beats")
+    return stream_llm(
+        agents.generate_final_action_beats_stream(
+            data.get("chat_history", []),
+            chapter_data.get("prompt", ""),
+            world_theme,
+            get_characters(),
+            data.get("num_beats", 12),
+        ),
+        lambda text: write_text(beats_path, text),
+    )
+
+
+# ---------------------------------------------------------------- research
+
+@bp.route("/research_brief/<int:chapter_number>", methods=["POST"])
+def research_brief(chapter_number):
+    """Generate a research brief for a chapter using SearXNG web search."""
+    cfg = _load_config_file()
+    host = (cfg.get("searxng_host") or "").strip()
+    if not cfg.get("research_agent_enabled", False):
+        return jsonify({"error": "Research agent is disabled. Enable it in Configuration."}), 400
+    if not host:
+        return jsonify({"error": "SearXNG host not configured. Set it in Configuration."}), 400
+
+    chapters = get_chapters()
+    chapter_data = find_chapter(chapters, chapter_number)
+    if not chapter_data:
+        return jsonify({"error": f"Chapter {chapter_number} not found"}), 404
+
+    world_theme = get_world_theme()
+    characters = get_characters()
+    agents = make_agents(chapters)
+    agents.create_agents(world_theme, len(chapters) if chapters else 1)
+
+    try:
+        results = agents.fetch_research_results(
+            host, chapter_data["title"], chapter_data.get("prompt", ""), world_theme, characters
+        )
+    except Exception as e:
+        return jsonify({"error": f"Failed to fetch search results from SearXNG: {e}"}), 502
+    try:
+        brief = agents.generate_research_brief(
+            chapter_data["title"], chapter_data.get("prompt", ""), world_theme, characters, results
+        )
+    except Exception as e:
+        return jsonify({"error": f"Failed to generate research brief: {e}"}), 500
+
+    write_text(paths().chapter_file(chapter_number, "research_brief"), brief)
+    return jsonify({
+        "success": True,
+        "research_brief": brief,
+        "search_results_count": len(results) if results else 0,
+        "queries_used": getattr(agents, "_last_queries", []),
+    })
+
+
+# ---------------------------------------------------------------- JSON API
+
+@bp.route("/api/chapters", methods=["GET"])
+def api_chapters():
+    return jsonify(get_chapters())
+
+
+@bp.route("/api/paginated_chapters", methods=["GET"])
+def api_paginated_chapters():
+    data = get_paginated_chapters(
+        request.args.get("page", 1, type=int), request.args.get("per_page", 10, type=int)
+    )
+    data.pop("per_page", None)
+    return jsonify(data)
+
+
+@bp.route("/api/chapter/<int:chapter_number>", methods=["GET"])
+def api_chapter(chapter_number):
+    chapter_data = find_chapter(get_chapters(), chapter_number)
+    if not chapter_data:
+        return _not_found_json(chapter_number)
+    return jsonify(chapter_data)

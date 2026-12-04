@@ -123,7 +123,7 @@ book_output/
 │   ├── outline.json          # Structured outline data
 │   ├── chapters.json         # Chapter metadata
 │   ├── master_prompt.txt     # Master writing prompt
-│   ├── settings.json         # Project-specific settings
+│   ├── settings.json         # Project-specific settings (incl. book language)
 │   └── chapters/
 │       ├── chapter_1.txt
 │       ├── chapter_1_editor.txt       # Editor-reviewed version
@@ -148,17 +148,57 @@ All AI provider settings are stored in `config.json` in the project root. This f
 | `max_tokens`  | Maximum tokens per response                        | `10000`                          |
 | `seed`        | Random seed for reproducible outputs               | `42`                             |
 | `timeout`     | API request timeout in seconds                     | `1000`                           |
-| `debug`       | Enable prompt debugging (saves prompts to disk)    | `false`                          |
+| `language`    | Default language the book is written in            | `English`                        |
+| `debug`       | Enable prompt debugging (saves prompts to `prompt_debugging/`) | `false`              |
+
+### Book Language
+
+Pick a **default language** on the `/config` page, and optionally a **language for the current book**
+(stored in that book's `settings.json`, so each book can use a different one). The list offers English,
+German, French, Spanish, Italian, Portuguese and Dutch; choose "Other…" to type any language name.
+
+Every AI step (synopsis, world, characters, outline, chapters, review, chats, continuity) is told to write
+in that language. Structural labels such as `Chapter 1:` or `FIX #1` stay in English so they can be parsed;
+the outline parser also accepts translated chapter words (`Kapitel 1:`, `Chapitre 1:`, …) and warns when it
+finds no chapters. The exported `.docx` uses the language for chapter headings and Word's spell-check.
+
+### Flask debugger
+
+`app.run` no longer enables Flask's interactive debugger by default, because it can run code from the
+browser. Set the environment variable `FLASK_DEBUG=1` to turn it on while developing.
 
 ### Changing Projects
 
 You can create and switch between multiple book projects from the web interface using the project selector in the navigation bar.
+Project names may contain letters, digits, spaces, `-` and `_` (up to 64 characters).
 
 ## Requirements
 
-- Python 3.8+
+- Python 3.10+
 - Dependencies listed in requirements.txt
 - An OpenAI-compatible API endpoint (e.g. OpenRouter, Ollama, LM Studio, etc.)
+
+## Code Layout
+
+| File / folder     | Contents                                                        |
+|-------------------|-----------------------------------------------------------------|
+| `web_app.py`      | Entry point: creates the Flask app and registers the blueprints |
+| `routes/`         | Routes: `main` (home, config, projects), `planning` (synopsis, world, characters, outline), `chapters` (writing, review, editor, scenes, action beats, research), `book` (export, continuity) |
+| `agents.py`       | LangChain agents and their system prompts                       |
+| `prompts.py`      | Prompt templates and the language directive                     |
+| `parsers.py`      | Parsing of model output (outline, fix reports, chapter clean-up) |
+| `storage.py`, `project.py` | Book files and per-request project paths               |
+| `streaming.py`    | Streamed responses; failures end with an `{"error": ...}` event and save nothing |
+| `book_export.py`  | `.docx` export                                                  |
+
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+Tests run in a temporary folder and never call a model.
 
 ## Contributing
 

@@ -223,6 +223,7 @@ $(document).ready(function() {
                             try {
                                 const jsonData = event.substring(6); // Remove 'data: ' prefix
                                 const data = JSON.parse(jsonData);
+                                if (handleStreamNotice(data) || data.content === undefined) return;
                                 
                                 if (data.content === '[DONE]') {
                                     // This will be handled by the done flag
@@ -304,6 +305,7 @@ $(document).ready(function() {
                             try {
                                 const jsonData = event.substring(6); // Remove 'data: ' prefix
                                 const data = JSON.parse(jsonData);
+                                if (handleStreamNotice(data) || data.content === undefined) return;
                                 
                                 if (data.content === '[DONE]') {
                                     // Streaming complete

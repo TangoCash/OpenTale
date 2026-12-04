@@ -529,6 +529,7 @@ document.addEventListener('DOMContentLoaded', () => {
         
                             try {
                                 const data = JSON.parse(jsonString);
+                                if (handleStreamNotice(data) || data.content === undefined) return;
                                 if (data.content === '[DONE]') return;
                                 if (data.content) {
                                     this.quill.insertText(insertAt, data.content, 'highlight', true, Quill.sources.API);

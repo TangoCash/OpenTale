@@ -145,6 +145,7 @@ Generate a detailed scene that includes:
 5. Connections to the overall narrative
 
 Write engaging, immersive prose that advances the story while staying true to the established world and characters.
+**IMPORTANT: You MUST write this scene entirely in {language}.**
 """)
 ])
 
@@ -158,7 +159,8 @@ Generate Chapter {chapter_number}: {chapter_title}
 The entire chapter must be in {tense} and from a {point_of_view} point of view. 
 Everything must be filtered through the senses, thoughts, and emotions of the specified POV character. 
 The reader only knows what the POV character knows.
-Include lots of realistic dialogue, deep point of view, and show more than tell. 
+Include lots of realistic dialogue, deep point of view, and show more than tell.
+**IMPORTANT: You MUST write this chapter entirely in {language}.** 
 
 ---
 Based on the following:
@@ -274,6 +276,7 @@ CHAPTER_REVISION_PROMPT = ChatPromptTemplate.from_messages([
 You are revising Chapter {chapter_number}: {chapter_title}
 
 The chapter must remain in {tense} and from a {point_of_view} point of view.
+**IMPORTANT: You MUST write the revised chapter entirely in {language}.**
 
 --- ORIGINAL CHAPTER CONTENT ---
 {chapter_content}
@@ -601,10 +604,11 @@ Start your report with: CONTINUITY REPORT:
 Then for each issue found, use EXACTLY this format:
 
 [CATEGORY]: [Severity: HIGH/MEDIUM/LOW]
+- Chapters: [the number(s) of the chapter(s) whose text must change, e.g. 3 or 3, 7]
 - Location: [Chapter reference or section]
 - Issue: [Clear description of the inconsistency]
-- Evidence: [Quote or reference the conflicting passages]
-- Recommendation: [How to fix it]
+- Evidence: [Quote the conflicting passages WORD FOR WORD, each with its chapter number]
+- Recommendation: [The concrete edit that fixes it: which passage to change and how]
 
 If you find NO issues in a category, state:
 [CATEGORY]: No issues found.
@@ -615,44 +619,47 @@ SUMMARY: [Total issues found] issues across [N] categories.
 ## IMPORTANT
 - Be thorough but precise - don't flag stylistic choices as errors.
 - Only flag genuine inconsistencies, contradictions, and errors.
-- When quoting evidence, cite the chapter number or section.
+- Report ONE inconsistency per issue block. Split combined problems into separate blocks.
+- Every issue MUST be fixable by editing chapter text: the "Chapters" line names the chapter(s)
+  to edit and "Evidence" quotes the exact passage(s) to change, copied verbatim from the manuscript.
+- The character profiles, world setting and synopsis are the reference: when a chapter disagrees
+  with them, the chapter is wrong.
+- For something missing (e.g. a dropped plot thread), name the chapter and quote the passage after
+  which the missing content should be added.
+- Do not report issues you cannot tie to a specific passage in a specific chapter.
 - If the manuscript is too short or incomplete to check certain categories, note that honestly.
 """,
 
     "continuity_fixer": """Output format: FIX blocks only. No reasoning. No introductions. No conclusions. No commentary of any kind.
 
-You receive a continuity report listing issues and the full manuscript. Your job: output corrected passages in this EXACT machine-parseable format.
-
-OUTPUT FORMAT — start on line 1, nothing before, nothing after:
+You receive ONE continuity issue and the text of the chapter(s) it concerns. Output the text
+replacement(s) that resolve exactly that issue, in this EXACT machine-parseable format:
 
 --- FIX #1 ---
 Chapter: 3
 Issue: name mismatch
 Old Text:
-The exact original sentence from the manuscript.
+The exact original sentence from the chapter.
 Corrected Text:
 The exact corrected sentence.
 
---- FIX #2 ---
-Chapter: 5
-Issue: timeline error
-Old Text:
-Exact original text here.
-Corrected Text:
-Exact corrected text here.
-
-FIXING COMPLETE: 2 issues resolved.
+FIXING COMPLETE: 1 issues resolved.
 
 RULES:
-- First character of your response MUST be "-" (the first line MUST be --- FIX #1 ---)
-- Last line MUST be FIXING COMPLETE: N issues resolved.
-- Chapter: MUST be just the number (e.g., Chapter: 3, not Chapter 3:)
-- Old Text: on its own line, then the EXACT verbatim passage on the next line(s)
-- Corrected Text: on its own line, then the corrected passage on the next line(s)
-- Quote old text EXACTLY as it appears in the manuscript so it can be found by text search
-- Preserve author voice and style — minimal changes only
-- One blank line between fix blocks
-- If unfixable: Old Text: UNABLE TO FIX / Corrected Text: UNABLE TO FIX: reason
+- First line MUST be --- FIX #1 ---; last line MUST be FIXING COMPLETE: N issues resolved.
+- Chapter: just the number (e.g. Chapter: 3).
+- Old Text: COPY the passage character for character from the chapter text you were given:
+  same words, punctuation, quote marks and capitalisation. Never paraphrase, summarise or
+  shorten it with "...". Use one to three whole sentences: enough to be unique in the chapter.
+- Corrected Text: the full replacement for that passage (not just the changed words).
+- Minimal changes only. Preserve the author's voice, style, tense and point of view.
+- If the issue appears in several places, write one FIX block per place.
+- To ADD missing content: use the sentence after which it belongs as Old Text, and that same
+  sentence followed by the new text as Corrected Text.
+- The character profiles, world setting and synopsis are reference documents and cannot be
+  changed: always change the chapter text to match them.
+- Only if the issue truly cannot be resolved by editing these chapters, output a single block
+  with "Old Text: UNABLE TO FIX" and "Corrected Text: UNABLE TO FIX: <reason>".
 """,
 
     # ============================================================
@@ -788,3 +795,28 @@ Directives:
 Return the complete revised chapter that meets the minimum word count. Do not include commentary.
 """,
 }
+
+
+def language_directive(language: str) -> str:
+    """System-prompt suffix that makes an agent answer in the configured book language.
+
+    Returns an empty string for English, the language every prompt is written in.
+    Structural markers stay in English because web_app.py parses them
+    (e.g. "Chapter 1:", "OUTLINE:", "FIX #1", "Old Text:").
+    """
+    if not language or language.strip().lower() == "english":
+        return ""
+    return f"""
+
+---
+### Output Language
+The book is being written in {language}. Write ALL of your output in {language}:
+prose, dialogue, descriptions, character profiles, world details, outlines,
+summaries, suggestions, questions and chat replies.
+
+Exception: keep the structural labels and markers that your required output format
+specifies (for example "OUTLINE:", "END OF OUTLINE", "Chapter 1:", "Key Events:",
+"WORLD_ELEMENTS:", "FIX #1", "Old Text:", "Corrected Text:") exactly as written, in
+English, so they can be parsed. Only the content after those labels is in {language}.
+When you quote existing text from the book, quote it verbatim.
+"""

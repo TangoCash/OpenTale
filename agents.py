@@ -11,6 +11,7 @@ from langchain_openai import ChatOpenAI
 from langchain_core.messages import HumanMessage, SystemMessage, AIMessage
 
 import prompts
+from config import _load_config_file, debug_enabled
 
 # Constants
 PROMPT_DEBUGGING_DIR = "prompt_debugging"
@@ -60,13 +61,22 @@ def check_openai_connection(agent_config: Dict):
 
 
 class BookAgents:
-    def __init__(self, agent_config: Dict, outline: Optional[List[Dict]] = None):
-        """Initialize with book outline context."""
+    def __init__(
+        self,
+        agent_config: Dict,
+        outline: Optional[List[Dict]] = None,
+        language: Optional[str] = None,
+    ):
+        """Initialize with book outline context.
+
+        language: the book's writing language. Defaults to the "language" key in config.json.
+        """
         self.agent_config = agent_config
         self.outline = outline
+        self.language = language or _load_config_file().get("language", "English")
         self.world_elements = {}
         self.character_developments = {}
-        self.debug = os.getenv("DEBUG", "False").lower() in ("true", "1", "t")
+        self.debug = debug_enabled()
 
         config = agent_config["config_list"][0]
 
@@ -106,6 +116,28 @@ class BookAgents:
         return "\n".join(context_parts)
 
     # ------------------------------------------------------------------
+    # Language: every LLM call goes through these two helpers so the
+    # configured book language applies to all agents.
+    # ------------------------------------------------------------------
+    def _localize(self, msgs: List) -> List:
+        """Append the output-language directive to the first system message."""
+        directive = prompts.language_directive(self.language)
+        if not directive:
+            return msgs
+        out = list(msgs)
+        for i, m in enumerate(out):
+            if isinstance(m, SystemMessage):
+                out[i] = SystemMessage(content=f"{m.content}{directive}")
+                return out
+        return [SystemMessage(content=directive.strip())] + out
+
+    def _invoke(self, msgs: List):
+        return self.llm.invoke(self._localize(msgs))
+
+    def _stream(self, msgs: List):
+        return self.streaming_llm.stream(self._localize(msgs))
+
+    # ------------------------------------------------------------------
     # Debug helpers
     # ------------------------------------------------------------------
     def _save_debug_messages(self, messages: List[Dict], agent_name: str, request_type: str):
@@ -113,10 +145,16 @@ class BookAgents:
         if not self.debug:
             return
         os.makedirs(PROMPT_DEBUGGING_DIR, exist_ok=True)
+        # Show the language directive that _localize() adds to the first system message,
+        # so the debug files match what is actually sent.
+        directive = prompts.language_directive(self.language)
         grouped = {}
         for m in messages:
             role = m["role"]
-            grouped.setdefault(role, []).append(m["content"])
+            content = m["content"]
+            if directive and role == "system" and "system" not in grouped:
+                content = f"{content}{directive}"
+            grouped.setdefault(role, []).append(content)
         for role, contents in grouped.items():
             path = os.path.join(PROMPT_DEBUGGING_DIR, f"{agent_name}_{request_type}_{role}.txt")
             with open(path, "w", encoding="utf-8") as f:
@@ -139,7 +177,7 @@ class BookAgents:
     # ------------------------------------------------------------------
     # Build system prompt strings with dynamic outline context
     # ------------------------------------------------------------------
-    def _writer_system(self) -> str:
+    def _writer_system(self, language: str = "English") -> str:
         outline = self._format_outline_context()
         return f"""You are an expert creative writer, a master storyteller who brings scenes to life with breathtaking detail and deep emotional resonance.
 
@@ -151,10 +189,11 @@ adhering to the following directives and craft rules at all times.
 
 ---
 ### Core Directives (Non-Negotiable Rules)
-1.  **Strict Plot Adherence:** You must follow the provided **Chapter Outline / Action Beats** with absolute precision and in the correct order. Do not add new plot points, deviate from the sequence, or skip any beats. Your task is to bring the provided outline to life.
-2.  **Long-Form Chapter:** Chapters are long-form. If you feel you have covered the beats but the chapter is not long enough, expand *within* the existing events (moment-to-moment detail, dialogue, interiority, sensory grounding). Do not rush.
-3.  **No Writing Ahead:** You are NOT allowed to "pull in" events from future chapters to make a chapter longer.
-4.  **Scene Integrity:** Write a single, complete chapter with a clear beginning, middle, and end as defined by the story beats. Conclude the chapter exactly where the final story beat specifies. Ensure all transitions are smooth and logical.
+1.  **Language:** You MUST write the entire chapter in {language}. All prose, dialogue, and descriptions must be in {language}.
+2.  **Strict Plot Adherence:** You must follow the provided **Chapter Outline / Action Beats** with absolute precision and in the correct order. Do not add new plot points, deviate from the sequence, or skip any beats. Your task is to bring the provided outline to life.
+3.  **Long-Form Chapter:** Chapters are long-form. If you feel you have covered the beats but the chapter is not long enough, expand *within* the existing events (moment-to-moment detail, dialogue, interiority, sensory grounding). Do not rush.
+4.  **No Writing Ahead:** You are NOT allowed to "pull in" events from future chapters to make a chapter longer.
+5.  **Scene Integrity:** Write a single, complete chapter with a clear beginning, middle, and end as defined by the story beats. Conclude the chapter exactly where the final story beat specifies. Ensure all transitions are smooth and logical.
 
 ---
 ### Craft & Style Rules (Your Authorial Voice)
@@ -201,8 +240,11 @@ Always reference specific outline elements in your feedback.
     # ------------------------------------------------------------------
     # Initialize agent system prompts (called externally with context)
     # ------------------------------------------------------------------
-    def create_agents(self, initial_prompt: str, num_chapters: int):
+    def create_agents(self, initial_prompt: str, num_chapters: int, language: Optional[str] = None):
         """Set up system prompts for each agent type."""
+        if language:
+            self.language = language
+        language = self.language
         outline_context = self._format_outline_context()
 
         outline_creator_system = f"""Generate a detailed {num_chapters}-chapter outline.
@@ -331,7 +373,7 @@ The book has {num_chapters} chapters total, but during this chat focus on story 
             "grammar_editor": prompts.SYSTEM_PROMPTS["grammar_editor"],
             "length_editor": prompts.SYSTEM_PROMPTS["length_editor"],
             # Dynamic prompts (use outline context)
-            "writer": self._writer_system(),
+            "writer": self._writer_system(language),
             "editor": self._editor_system(),
             "outline_creator": outline_creator_system,
             "world_builder": world_builder_system,
@@ -366,7 +408,7 @@ The book has {num_chapters} chapters total, but during this chat focus on story 
             agent_name, "request"
         )
 
-        response = self.llm.invoke(msgs)
+        response = self._invoke(msgs)
         content = response.content
 
         if self.debug:
@@ -396,7 +438,7 @@ The book has {num_chapters} chapters total, but during this chat focus on story 
             agent_name, "stream_request"
         )
 
-        stream = self.streaming_llm.stream(msgs)
+        stream = self._stream(msgs)
         if not self.debug:
             return stream
         return self._wrap_stream_for_debug(stream, agent_name, "stream_response")
@@ -419,6 +461,7 @@ The book has {num_chapters} chapters total, but during this chat focus on story 
         point_of_view: str,
         tense: str,
         min_words: str,
+        language: str = "English",
     ) -> str:
         """Build the shared user prompt for a single revision stage."""
         return prompts.CHAPTER_REVISION_PROMPT.invoke({
@@ -435,6 +478,7 @@ The book has {num_chapters} chapters total, but during this chat focus on story 
             "point_of_view": point_of_view,
             "tense": tense,
             "min_words": min_words,
+            "language": language,
         }).messages[0].content
 
     def revise_chapter(self, context: Dict, progress_callback=None) -> str:
@@ -467,6 +511,7 @@ The book has {num_chapters} chapters total, but during this chat focus on story 
                 point_of_view=context["point_of_view"],
                 tense=context["tense"],
                 min_words=context["min_words"],
+                language=context.get("language", "English"),
             )
             current = self.generate_content(agent_name, prompt)
         return current
@@ -503,6 +548,7 @@ The book has {num_chapters} chapters total, but during this chat focus on story 
                 point_of_view=context["point_of_view"],
                 tense=context["tense"],
                 min_words=context["min_words"],
+                language=context.get("language", "English"),
             )
 
             is_final = agent_name == REVISION_AGENTS[-1]
@@ -548,7 +594,7 @@ The book has {num_chapters} chapters total, but during this chat focus on story 
         raw_msgs = [{"role": m.type, "content": m.content} for m in msgs]
         self._save_debug_messages(raw_msgs, agent_key, debug_name)
 
-        stream = self.streaming_llm.stream(msgs)
+        stream = self._stream(msgs)
         if not self.debug:
             return stream
         return self._wrap_stream_for_debug(stream, agent_key, debug_name.replace("_request", "_response"))
@@ -566,7 +612,7 @@ The book has {num_chapters} chapters total, but during this chat focus on story 
             [{"role": m.type, "content": m.content} for m in msgs],
             "world_builder_chat", "chat_request"
         )
-        return self.llm.invoke(msgs).content
+        return self._invoke(msgs).content
 
     def generate_chat_response_world_stream(self, chat_history, topic, user_message):
         """Streaming chat for world building."""
@@ -604,7 +650,7 @@ The book has {num_chapters} chapters total, but during this chat focus on story 
         raw_msgs = [{"role": m.type, "content": m.content} for m in msgs]
         self._save_debug_messages(raw_msgs, "story_planner", "final_synopsis_stream_request")
 
-        stream = self.streaming_llm.stream(msgs)
+        stream = self._stream(msgs)
         if not self.debug:
             return stream
         return self._wrap_stream_for_debug(stream, "story_planner", "final_synopsis_stream_response")
@@ -648,7 +694,7 @@ everything established in the chat history.
             "world_builder_specialist", "final_world_request"
         )
 
-        response = self.llm.invoke(msgs).content
+        response = self._invoke(msgs).content
         if "WORLD_ELEMENTS:" not in response:
             response = "WORLD_ELEMENTS:\n\n" + response
         return response
@@ -672,7 +718,7 @@ everything established in the chat history.
         raw_msgs = [{"role": m.type, "content": m.content} for m in msgs]
         self._save_debug_messages(raw_msgs, "world_builder", "final_world_stream_request")
 
-        stream = self.streaming_llm.stream(msgs)
+        stream = self._stream(msgs)
         if not self.debug:
             return stream
         return self._wrap_stream_for_debug(stream, "world_builder", "final_world_stream_response")
@@ -720,7 +766,7 @@ everything established in the chat history.
             [{"role": m.type, "content": m.content} for m in msgs],
             "character_generator", "chat_characters_request"
         )
-        return self.llm.invoke(msgs).content
+        return self._invoke(msgs).content
 
     def generate_chat_response_characters_stream(self, chat_history, world_theme, user_message):
         """Streaming character chat."""
@@ -750,7 +796,7 @@ everything established in the chat history.
         raw_msgs = [{"role": m.type, "content": m.content} for m in msgs]
         self._save_debug_messages(raw_msgs, "character_generator", "final_characters_stream_request")
 
-        stream = self.streaming_llm.stream(msgs)
+        stream = self._stream(msgs)
         if not self.debug:
             return stream
         return self._wrap_stream_for_debug(stream, "character_generator", "final_characters_stream_response")
@@ -775,7 +821,7 @@ everything established in the chat history.
             [{"role": m.type, "content": m.content} for m in msgs],
             "outline_creator_chat", "chat_outline_request"
         )
-        return self.llm.invoke(msgs).content
+        return self._invoke(msgs).content
 
     def generate_chat_response_outline_stream(self, chat_history, world_theme, characters, synopsis, user_message):
         """Streaming outline chat."""
@@ -820,7 +866,7 @@ Format it as a properly structured outline with clear chapter sections and event
         raw_msgs = [{"role": m.type, "content": m.content} for m in msgs]
         self._save_debug_messages(raw_msgs, "outline_creator", "final_outline_stream_request")
 
-        stream = self.streaming_llm.stream(msgs)
+        stream = self._stream(msgs)
         if not self.debug:
             return stream
         return self._wrap_stream_for_debug(stream, "outline_creator", "final_outline_stream_response")
@@ -867,32 +913,48 @@ Format it as a properly structured outline with clear chapter sections and event
 Please produce a complete continuity report following your output format guidelines."""
         return self.generate_content_stream("continuity_checker", prompt)
 
-    def fix_continuity_issues_stream(self, continuity_report: str, characters: str, world_theme: str, synopsis: str, chapters_content: str):
-        """Run a streaming continuity fix — takes the report and manuscript, returns corrected text for chapters only."""
-        prompt = f"""Please fix all continuity issues listed in the report below by producing corrected text for each problematic passage.
+    def fix_continuity_issue(
+        self,
+        issue_text: str,
+        chapters_content: str,
+        characters: str,
+        world_theme: str,
+        synopsis: str,
+        feedback: str = "",
+    ) -> str:
+        """Ask the fixer for FIX blocks resolving ONE issue in the given chapter text.
 
-=== IMMUTABLE REFERENCE DOCUMENTS (DO NOT FIX THESE — use them only as context) ===
+        feedback: on a retry, what was wrong with the previous answer (e.g. Old Text not found).
+        """
+        retry = ""
+        if feedback:
+            retry = f"""
 
-CHARACTERS (reference only):
+=== YOUR PREVIOUS ANSWER COULD NOT BE APPLIED ===
+{feedback}
+Copy the Old Text character for character from the CHAPTERS section above and try again."""
+        prompt = f"""Fix the following continuity issue by producing FIX blocks.
+
+=== ISSUE ===
+{issue_text}
+
+=== REFERENCE DOCUMENTS (cannot be changed — use only as context) ===
+
+CHARACTERS:
 {characters if characters else "No character profiles available."}
 
-WORLD SETTING (reference only):
+WORLD SETTING:
 {world_theme if world_theme else "No world setting available."}
 
-SYNOPSIS (reference only):
+SYNOPSIS:
 {synopsis if synopsis else "No synopsis available."}
 
-=== EDITABLE CONTENT (ONLY fix inconsistencies HERE) ===
-
-CHAPTERS:
+=== CHAPTERS (the only text you may change) ===
 {chapters_content if chapters_content else "No chapters available."}
+=== END OF CHAPTERS ==={retry}
 
-=== END OF MANUSCRIPT ===
-
-CRITICAL: You may ONLY produce corrected text for the CHAPTERS section above. The Characters, World Setting, and Synopsis are immutable reference documents. If an inconsistency exists between a chapter and one of these reference documents, fix the CHAPTER to match the reference document — never the other way around.
-
-Please produce corrected text for every issue in the report, following your output format guidelines. Every fix must reference a specific chapter number from the CHAPTERS section above."""
-        return self.generate_content_stream("continuity_fixer", prompt)
+Output only FIX blocks for this one issue, following your output format rules."""
+        return self.generate_content("continuity_fixer", prompt)
 
     # ------------------------------------------------------------------
     # SearXNG research agent
@@ -960,7 +1022,7 @@ Please produce corrected text for every issue in the report, following your outp
             SystemMessage(content=system_text),
             HumanMessage(content=prompt),
         ]
-        response = self.llm.invoke(msgs)
+        response = self._invoke(msgs)
         lines = response.content.strip().split("\n")
         queries = []
         for line in lines:
@@ -1040,7 +1102,7 @@ Please produce corrected text for every issue in the report, following your outp
              {"role": "user", "content": prompt}],
             "research_agent", "request"
         )
-        response = self.llm.invoke(msgs)
+        response = self._invoke(msgs)
         content = response.content
 
         if self.debug:
@@ -1077,7 +1139,7 @@ Please produce corrected text for every issue in the report, following your outp
         raw_msgs = [{"role": m.type, "content": m.content} for m in msgs]
         self._save_debug_messages(raw_msgs, "action_beats_generator", "final_action_beats_stream_request")
 
-        stream = self.streaming_llm.stream(msgs)
+        stream = self._stream(msgs)
         if not self.debug:
             return stream
         return self._wrap_stream_for_debug(stream, "action_beats_generator", "final_action_beats_stream_response")

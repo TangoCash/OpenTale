@@ -5,6 +5,19 @@ import os
 from typing import Dict
 
 CONFIG_FILE = "config.json"
+
+# Languages offered in the UI. Any other language name typed by the user also works:
+# the prompts only need the name. "code" sets the spell-check language of the exported
+# .docx; "chapter" is the word used for chapter headings in that language.
+SUPPORTED_LANGUAGES = {
+    "English": {"label": "English", "code": "en-US", "chapter": "Chapter"},
+    "German": {"label": "German (Deutsch)", "code": "de-DE", "chapter": "Kapitel"},
+    "French": {"label": "French (Français)", "code": "fr-FR", "chapter": "Chapitre"},
+    "Spanish": {"label": "Spanish (Español)", "code": "es-ES", "chapter": "Capítulo"},
+    "Italian": {"label": "Italian (Italiano)", "code": "it-IT", "chapter": "Capitolo"},
+    "Portuguese": {"label": "Portuguese (Português)", "code": "pt-PT", "chapter": "Capítulo"},
+    "Dutch": {"label": "Dutch (Nederlands)", "code": "nl-NL", "chapter": "Hoofdstuk"},
+}
 DEFAULT_CONFIG = {
     "model": "google/gemini-2.5-flash",
     "base_url": "http://127.0.0.1:1234/v1",
@@ -14,6 +27,7 @@ DEFAULT_CONFIG = {
     "seed": 42,
     "timeout": 1000,
     "max_tokens": 10000,
+    "language": "English",
     "debug": False,
     "searxng_host": "",
     "research_agent_enabled": False,
@@ -68,3 +82,27 @@ def get_config() -> Dict:
     }
 
     return agent_config
+
+
+def default_language() -> str:
+    """The default book language from config.json (used when a book sets none)."""
+    return (_load_config_file().get("language") or "English").strip() or "English"
+
+
+def language_info(language: str) -> Dict:
+    """Locale code and chapter word for a language; English values for unknown ones."""
+    for name, info in SUPPORTED_LANGUAGES.items():
+        if name.lower() == (language or "").strip().lower():
+            return info
+    return {"label": language, "code": None, "chapter": "Chapter"}
+
+
+def chapter_words() -> list:
+    """Every known word for "Chapter", used by the outline parser."""
+    return sorted({info["chapter"] for info in SUPPORTED_LANGUAGES.values()})
+
+
+def debug_enabled() -> bool:
+    """Debug mode is on when config.json says so or the DEBUG env var is set."""
+    env = os.getenv("DEBUG", "").lower() in ("true", "1", "t")
+    return env or str(_load_config_file().get("debug", False)).lower() in ("true", "1", "t")
