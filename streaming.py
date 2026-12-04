@@ -32,6 +32,7 @@ FINISHED_JOB_TTL = 30 * 60  # seconds a finished job stays listed
 JOB_LABELS = {
     "chapters.chapter_stream": "Writing chapter {n}",
     "chapters.chapter_editor_stream": "Reviewing chapter {n}",
+    "chapters.write_all_chapters_stream": "Writing all chapters",
     "chapters.finalize_action_beats_stream": "Action beats for chapter {n}",
     "chapters.action_beats_chat_stream": "Action beats chat (chapter {n})",
     "chapters.inline_llm_continue_stream": "Continuing text",
@@ -164,7 +165,8 @@ def _default_label() -> str:
     return template.format(n=(request.view_args or {}).get("chapter_number", ""))
 
 
-def run_job(payloads: Iterable[dict], on_complete=None, label: Optional[str] = None) -> Job:
+def run_job(payloads: Iterable[dict], on_complete=None, label: Optional[str] = None,
+            cancel_message: Optional[str] = None) -> Job:
     """Run `payloads` in a background thread. The thread has the app context and the
     project paths of the current request, so it keeps writing to the same book."""
     app = current_app._get_current_object()
@@ -184,7 +186,7 @@ def run_job(payloads: Iterable[dict], on_complete=None, label: Optional[str] = N
                             close()
                         from i18n import t
 
-                        job.emit({"error": t("Cancelled. Nothing was saved.")})
+                        job.emit({"error": cancel_message or t("Cancelled. Nothing was saved.")})
                         job.finish("cancelled", "Cancelled")
                         return
                     if payload.get("content"):
@@ -225,11 +227,12 @@ def stream_payloads(
     payloads: Iterable[dict],
     on_complete: Optional[Callable[[str], Optional[dict]]] = None,
     label: Optional[str] = None,
+    cancel_message: Optional[str] = None,
 ) -> Response:
     """Run dict payloads as a background job and stream them; the "content" parts are
     collected and passed to on_complete. If on_complete returns a dict
     (e.g. {"warning": "..."}), it is sent before [DONE]."""
-    return job_response(run_job(payloads, on_complete, label))
+    return job_response(run_job(payloads, on_complete, label, cancel_message))
 
 
 def stream_llm(

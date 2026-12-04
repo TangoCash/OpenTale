@@ -26,6 +26,15 @@ A web-based application that guides you through the process of writing a book wi
   continued automatically (up to three times) until it nears the minimum
 - Synopsis, world and characters build on each other: names and roles from the synopsis are kept
 - Chat answers are shown as formatted Markdown
+- Book progress in the header: planning steps, chapters written and words against the target;
+  the home page shows which step is done and where to continue
+- Write all chapters: one background job writes every chapter that has no text yet and saves
+  each one as soon as it is finished (cancel keeps the finished chapters)
+- Characters as cards: regenerate a single character (with an optional wish), delete it, or let
+  the AI add a missing one; the full text stays editable
+- Labels in the book language (e.g. "Rolle", "Wichtige Ereignisse" in a German book); only the
+  markers the app parses stay in English
+- Ctrl+S saves the page you are on; "Next" buttons wait until the step has content
 - Right-click on selected text in an editor: shorter, longer, more detailed, more tension, as dialogue,
   your own instruction, … — the AI offers three versions and a click replaces the selection
   (Shift + right-click opens the browser's own menu, e.g. for spell-check)

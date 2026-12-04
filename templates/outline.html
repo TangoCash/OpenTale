@@ -12,7 +12,7 @@
                 <div>
                     <a href="/characters" class="btn btn-light btn-sm">&laquo; {{ t("Back to Characters") }}</a>
                     {% if chapters %}
-                    <a href="/chapter/1" class="btn btn-light btn-sm">{{ t("Start Writing Chapters") }} &raquo;</a>
+                    <a href="/chapter/1" class="btn btn-light btn-sm next-step-btn" data-editor="outlineEditor">{{ t("Start Writing Chapters") }} &raquo;</a>
                     {% endif %}
                 </div>
             </div>
@@ -126,7 +126,7 @@
                     <div class="d-flex justify-content-between">
                         <button type="submit" class="btn btn-success" id="saveOutlineBtn">{{ t("Save Changes") }}</button>
                         {% if chapters %}
-                        <a href="/chapter/1" class="btn btn-primary">{{ t("Start Writing Chapter 1") }}</a>
+                        <a href="/chapter/1" class="btn btn-primary next-step-btn" data-editor="outlineEditor">{{ t("Start Writing Chapter 1") }}</a>
                         {% endif %}
                     </div>
                 </form>

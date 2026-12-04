@@ -16,7 +16,34 @@ from config import debug_enabled, get_config
 from i18n import UI_LANGUAGES, t, translations, ui_language
 from project import get_current_project_name, list_projects, paths
 from routes import book, chapters, main, planning
+from storage import book_status
 from streaming import error_message
+
+
+def format_number(n) -> str:
+    """1234567 -> "1,234,567", or "1.234.567" when the interface is German."""
+    try:
+        text = f"{int(n):,}"
+    except (TypeError, ValueError):
+        return str(n)
+    return text.replace(",", ".") if ui_language() == "de" else text
+
+
+def plain_text(text, limit: int = 0) -> str:
+    """Markdown from the model as one readable line: no bullets, stars, headings or lone labels."""
+    import re
+
+    parts = []
+    for line in str(text or "").splitlines():
+        line = re.sub(r"^(?:\s*(?:[>#*\-•]+|\d+[.)]\s))+\s*", "", line)
+        line = line.replace("**", "").replace("__", "").replace("*", "").strip()
+        if not line or (line.endswith(":") and len(line) < 40):
+            continue
+        parts.append(line)
+    out = " ".join(parts)
+    if limit and len(out) > limit:
+        out = out[:limit].rsplit(" ", 1)[0] + " …"
+    return out
 
 
 def create_app() -> Flask:
@@ -38,7 +65,12 @@ def create_app() -> Flask:
     @app.context_processor
     def inject_project():
         lang = ui_language()
+        try:
+            status = book_status()
+        except Exception:  # never let the status break a page (e.g. the error page)
+            status = None
         return {
+            "book_status": status,
             "current_project": get_current_project_name(),
             "projects": list_projects(),
             "ui_lang": lang,
@@ -47,6 +79,8 @@ def create_app() -> Flask:
         }
 
     app.jinja_env.globals["t"] = t
+    app.jinja_env.filters["num"] = format_number
+    app.jinja_env.filters["plain"] = plain_text
 
     with app.app_context():
         paths().ensure_dirs()

@@ -14,41 +14,40 @@
                 
                 <p>{{ t("This tool guides you through the process of writing a book with AI help. Follow these steps") }}:</p>
                 
+                {% set bs = book_status %}
+                {% set steps = [
+                    ('synopsis', '/synopsis', t("Create Story Synopsis"), t("Start with a synopsis to guide your story")),
+                    ('world', '/world', t("Create World Setting"), t("Define the setting, time period, and environment for your story")),
+                    ('characters', '/characters', t("Develop Characters"), t("Create the characters that will populate your story world")),
+                    ('outline', '/outline', t("Generate Book Outline"), t("Create a chapter-by-chapter outline of your story")),
+                ] %}
                 <ol class="list-group list-group-numbered mb-4">
-                    <li class="list-group-item d-flex justify-content-between align-items-start">
+                    {% for key, href, title, text in steps %}
+                    {% set done = bs and bs.steps[key] %}
+                    {% set is_next = bs and bs.next_step == key %}
+                    <li class="list-group-item d-flex justify-content-between align-items-center {% if is_next %}list-group-item-primary{% endif %}">
                         <div class="ms-2 me-auto">
-                            <div class="fw-bold">{{ t("Create Story Synopsis") }}</div>
-                            {{ t("Start with a synopsis to guide your story") }}
+                            <div class="fw-bold">{{ title }}
+                                {% if done %}<span class="badge text-bg-success step-status ms-1"><i class="bi bi-check-lg"></i> {{ t("Done") }}</span>
+                                {% elif is_next %}<span class="badge text-bg-primary step-status ms-1">{{ t("Next step") }}</span>
+                                {% else %}<span class="badge text-bg-light border step-status ms-1">{{ t("Not started") }}</span>{% endif %}
+                            </div>
+                            {{ text }}
                         </div>
-                        <a href="/synopsis" class="btn btn-sm btn-outline-primary">{{ t("Start") }}</a>
+                        <a href="{{ href }}" class="btn btn-sm {% if is_next %}btn-primary{% else %}btn-outline-primary{% endif %}">{% if done %}{{ t("Open") }}{% else %}{{ t("Start") }}{% endif %}</a>
                     </li>
-                    <li class="list-group-item d-flex justify-content-between align-items-start">
+                    {% endfor %}
+                    {% set ch_done = bs and bs.chapters_total and bs.chapters_written == bs.chapters_total %}
+                    <li class="list-group-item d-flex justify-content-between align-items-center {% if bs and bs.next_step == 'chapter' %}list-group-item-primary{% endif %}">
                         <div class="ms-2 me-auto">
-                            <div class="fw-bold">{{ t("Create World Setting") }}</div>
-                            {{ t("Define the setting, time period, and environment for your story") }}
-                        </div>
-                        <a href="/world" class="btn btn-sm btn-outline-primary">{{ t("Start") }}</a>
-                    </li>
-                    <li class="list-group-item d-flex justify-content-between align-items-start">
-                        <div class="ms-2 me-auto">
-                            <div class="fw-bold">{{ t("Develop Characters") }}</div>
-                            {{ t("Create the characters that will populate your story world") }}
-                        </div>
-                        <a href="/characters" class="btn btn-sm btn-outline-primary">{{ t("Start") }}</a>
-                    </li>
-                    <li class="list-group-item d-flex justify-content-between align-items-start">
-                        <div class="ms-2 me-auto">
-                            <div class="fw-bold">{{ t("Generate Book Outline") }}</div>
-                            {{ t("Create a chapter-by-chapter outline of your story") }}
-                        </div>
-                        <a href="/outline" class="btn btn-sm btn-outline-primary">{{ t("Start") }}</a>
-                    </li>
-                    <li class="list-group-item d-flex justify-content-between align-items-start">
-                        <div class="ms-2 me-auto">
-                            <div class="fw-bold">{{ t("Write Action Beats and Chapters") }}</div>
+                            <div class="fw-bold">{{ t("Write Action Beats and Chapters") }}
+                                {% if bs and bs.chapters_total %}
+                                <span class="badge {% if ch_done %}text-bg-success{% else %}text-bg-secondary{% endif %} step-status ms-1">{{ bs.chapters_written }}/{{ bs.chapters_total }} {{ t("chapters") }}</span>
+                                {% else %}<span class="badge text-bg-light border step-status ms-1">{{ t("Not started") }}</span>{% endif %}
+                            </div>
                             {{ t("Generate and edit each chapter of your book") }}
                         </div>
-                        <a href="/chapters" class="btn btn-sm btn-outline-primary">{{ t("Start") }}</a>
+                        <a href="/chapters" class="btn btn-sm {% if bs and bs.next_step == 'chapter' %}btn-primary{% else %}btn-outline-primary{% endif %}">{% if bs and bs.chapters_written %}{{ t("Open") }}{% else %}{{ t("Start") }}{% endif %}</a>
                     </li>
                 </ol>
                 
@@ -58,7 +57,13 @@
                 </div>
                 
                 <div class="text-center mt-4">
+                    {% if bs and bs.started %}
+                    <a href="{{ bs.next_url }}" class="btn btn-lg btn-primary px-5">
+                        {% if bs.next_step == 'chapter' %}{{ t("Continue with chapter") }} {{ bs.next_chapter }}{% elif bs.next_step %}{{ t("Continue writing") }}{% else %}{{ t("Review your chapters") }}{% endif %}
+                    </a>
+                    {% else %}
                     <a href="/synopsis" class="btn btn-lg btn-primary px-5">{{ t("Begin Your Book Journey") }}</a>
+                    {% endif %}
                 </div>
             </div>
         </div>

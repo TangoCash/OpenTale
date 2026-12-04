@@ -464,3 +464,123 @@ function chatMarkdown(text) {
     if (!_chatConverter) return escaped.replace(/\n/g, '<br>');
     return '<div class="chat-markdown">' + _chatConverter.makeHtml(escaped) + '</div>';
 }
+
+/* ---------------------------------------------------------------------------
+ * "Next step" links (class next-step-btn, data-editor = id of the step's editor):
+ * not usable while the editor is empty or the AI is still writing, and they ask
+ * before leaving unsaved edits behind.
+ * ------------------------------------------------------------------------- */
+(function () {
+    const dirty = new Set();
+
+    function editorHandler(id) {
+        const el = id && document.getElementById(id);
+        return el && el.quillHandler;
+    }
+
+    function aiBusy() {
+        const indicator = document.getElementById('chatTypingIndicator');
+        return !!(indicator && !indicator.classList.contains('d-none'));
+    }
+
+    function state(btn) {
+        const handler = editorHandler(btn.dataset.editor);
+        if (aiBusy()) return 'busy';
+        if (handler && !handler.quill.getText().trim()) return 'empty';
+        return 'ok';
+    }
+
+    function refresh() {
+        document.querySelectorAll('a.next-step-btn').forEach(function (btn) {
+            const s = state(btn);
+            btn.classList.toggle('disabled', s !== 'ok');
+            btn.setAttribute('aria-disabled', s !== 'ok' ? 'true' : 'false');
+            btn.title = s === 'busy' ? t('Please wait until the AI has finished.')
+                : s === 'empty' ? t('Create or write this step first.') : '';
+        });
+    }
+
+    function watchEditors() {
+        const ids = new Set();
+        document.querySelectorAll('a.next-step-btn[data-editor]').forEach(function (b) { ids.add(b.dataset.editor); });
+        let pending = false;
+        ids.forEach(function (id) {
+            const handler = editorHandler(id);
+            if (!handler) { pending = true; return; }
+            if (handler._nextStepWatched) return;
+            handler._nextStepWatched = true;
+            handler.quill.on('text-change', function (delta, old, source) {
+                if (source === 'user') dirty.add(id);
+                refresh();
+            });
+        });
+        if (pending) setTimeout(watchEditors, 200);
+        refresh();
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        if (!document.querySelector('a.next-step-btn')) return;
+        watchEditors();
+        // The typing indicator has no event of its own
+        setInterval(refresh, 700);
+        if (window.jQuery) {
+            jQuery(document).ajaxSuccess(function (event, xhr, settings) {
+                if ((settings.url || '').indexOf('/save_') === 0) dirty.clear();
+            });
+        }
+        document.addEventListener('click', function (e) {
+            const btn = e.target.closest('a.next-step-btn');
+            if (!btn) return;
+            const s = state(btn);
+            if (s !== 'ok') {
+                e.preventDefault();
+                alert(btn.title);
+                return;
+            }
+            if (dirty.has(btn.dataset.editor) &&
+                !confirm(t('You have unsaved changes. Leave without saving?'))) {
+                e.preventDefault();
+            }
+        });
+    });
+})();
+
+/* ---------------------------------------------------------------------------
+ * Ctrl+S / Cmd+S saves the page's main form instead of saving the web page.
+ * ------------------------------------------------------------------------- */
+(function () {
+    const FORMS = ['saveChapterForm', 'saveCharactersForm', 'saveOutlineForm', 'saveSynopsisForm',
+                   'saveWorldForm', 'saveActionBeatsForm'];
+
+    function visible(el) {
+        return !!(el && el.getClientRects().length);
+    }
+
+    document.addEventListener('keydown', function (e) {
+        if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || (e.key || '').toLowerCase() !== 's') return;
+        if (e.defaultPrevented) return;     // an editor handled it (see the save-content listener below)
+        const focused = document.activeElement && document.activeElement.closest('form[id^="save"]');
+        let form = focused;
+        if (!form) {
+            form = FORMS.map(function (id) { return document.getElementById(id); })
+                .find(function (f) { return f && visible(f.querySelector('[type="submit"]') || f); });
+        }
+        if (!form) return;
+        e.preventDefault();
+        const submit = form.querySelector('[type="submit"]');
+        if (submit && submit.disabled) return;
+        if (window.jQuery) jQuery(form).trigger('submit');
+        else if (form.requestSubmit) form.requestSubmit();
+    });
+
+    // Ctrl+S inside an editor arrives as "save-content". The chapter pages handle it
+    // themselves; elsewhere save the form the editor belongs to.
+    document.addEventListener('save-content', function (e) {
+        if (document.getElementById('saveChapterForm')) return;
+        const form = e.target.closest && e.target.closest('form[id^="save"]');
+        if (!form) return;
+        const submit = form.querySelector('[type="submit"]');
+        if (submit && submit.disabled) return;
+        if (window.jQuery) jQuery(form).trigger('submit');
+    });
+})();

@@ -265,3 +265,49 @@ def manuscript_text(chapters: list, only: list = None) -> str:
         if content:
             parts.append(f"--- Chapter {ch['chapter_number']}: {ch['title']} ---\n{content}")
     return "\n\n".join(parts)
+
+
+PLANNING_STEPS = ("synopsis", "world", "characters", "outline")
+
+
+def book_status() -> dict:
+    """What is done in the current book, for the progress bar, the navigation and the home page."""
+    p = paths()
+    files = {
+        "synopsis": p.synopsis_file,
+        "world": p.world_file,
+        "characters": p.characters_file,
+        "outline": p.outline_file,
+    }
+    steps = {name: bool(read_text(path)) for name, path in files.items()}
+    chapters = get_chapters()
+    written = [c for c in chapters if c["has_content"] or c["has_been_reviewed"]]
+    total = len(chapters)
+    planned = sum(steps.values())
+    chapter_share = len(written) / total if total else 0
+    percent = round(100 * (planned + chapter_share) / (len(PLANNING_STEPS) + 1))
+
+    next_step = next((s for s in PLANNING_STEPS if not steps[s]), None)
+    next_chapter = next((c["chapter_number"] for c in chapters
+                         if not (c["has_content"] or c["has_been_reviewed"])), None)
+    if next_step:
+        next_url = "/" + next_step
+    elif next_chapter:
+        next_url = f"/chapter/{next_chapter}"
+    else:
+        next_url = "/chapters" if total else "/outline"
+    return {
+        "steps": steps,
+        "planned": planned,
+        "planning_total": len(PLANNING_STEPS),
+        "chapters_total": total,
+        "chapters_written": len(written),
+        "chapters_reviewed": sum(1 for c in chapters if c["has_been_reviewed"]),
+        "words": sum(c["word_count"] for c in written),
+        "target_words": sum(c["min_words"] for c in chapters),
+        "percent": percent,
+        "started": planned > 0,
+        "next_step": next_step or ("chapter" if next_chapter else None),
+        "next_chapter": next_chapter,
+        "next_url": next_url,
+    }

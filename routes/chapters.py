@@ -22,6 +22,7 @@ from storage import (
     get_master_prompt,
     get_paginated_chapters,
     get_paginated_chapters_from_request,
+    get_settings,
     get_previous_chapter_context,
     get_world_theme,
     list_versions,
@@ -363,6 +364,86 @@ def chapter_stream(chapter_number):
 @bp.route("/chapter_editor_stream/<int:chapter_number>", methods=["POST"])
 def chapter_editor_stream(chapter_number):
     return _handle_chapter_stream(chapter_number, "editor")
+
+
+@bp.route("/write_all_chapters_stream", methods=["POST"])
+def write_all_chapters_stream():
+    """Write every chapter that has no text yet, one after the other, as one background job.
+    Each chapter is saved as soon as it is finished, so a cancel keeps the finished ones.
+    POV, tense and minimum words from the request are used for chapters without own settings."""
+    data = request.json or {}
+    chapters = get_chapters()
+    todo = [c for c in chapters if not (c["has_content"] or c["has_been_reviewed"])]
+    if not todo:
+        return jsonify({"success": False, "error": t("All chapters already have text.")}), 400
+
+    defaults = {
+        "point_of_view": data.get("point_of_view") or "Third-person limited",
+        "tense": data.get("tense") or "Past tense",
+        "min_words": str(data.get("min_words") or "3000"),
+    }
+    stored = get_settings().get("chapters", {})
+    for c in todo:
+        if not stored.get(str(c["chapter_number"])):
+            update_chapter_settings(c["chapter_number"], **defaults)
+
+    world_theme = get_world_theme()
+    characters = get_characters()
+    language = book_language()
+    master_prompt = get_master_prompt()
+    agents = make_agents(chapters)
+    agents.create_agents(world_theme, len(chapters))
+    p = paths()
+
+    def payloads():
+        for i, ch in enumerate(todo, 1):
+            n = ch["chapter_number"]
+            style = get_chapter_settings(n)
+            yield {"stage": "chapter", "label": f"{t('Writing chapter')} {n}: {ch['title']}",
+                   "index": i, "total": len(todo)}
+            current = get_chapters()  # includes the chapters written so far
+            context = yield from previous_context_stream(agents, current, n)
+            prompt = fmt_user(
+                prompts.CHAPTER_GENERATION_PROMPT,
+                master_prompt=master_prompt,
+                chapter_number=n,
+                chapter_title=ch["title"],
+                chapter_outline=ch["prompt"],
+                world_theme=world_theme,
+                relevant_characters=characters,
+                scene_details="",
+                action_beats=get_action_beats(n),
+                previous_context=context,
+                research_brief=_research_brief(agents, n, ch, ch["prompt"], world_theme, characters),
+                point_of_view=style["point_of_view"],
+                tense=style["tense"],
+                min_words=style["min_words"],
+                min_tokens=_min_tokens(style["min_words"]),
+                language=language,
+            )
+            parts = []
+            for chunk in agents.generate_content_stream("writer", prompt):
+                if chunk.content:
+                    parts.append(chunk.content)
+                    if len(parts) % 40 == 0:  # lets a cancel take effect during a chapter
+                        yield {"progress": n, "words": count_words("".join(parts))}
+            text = "".join(parts)
+            info = {
+                "chapter_number": n, "chapter_title": ch["title"], "chapter_outline": ch["prompt"],
+                "characters": characters, "min_words": style["min_words"],
+                "point_of_view": style["point_of_view"], "tense": style["tense"], "language": language,
+            }
+            for payload in extend_to_minimum(agents, text, info):
+                if "content" in payload:
+                    text += payload["content"]
+                else:
+                    yield payload
+            write_text(p.chapter_file(n), text.strip())
+            yield {"chapter_done": n, "words": count_words(text), "index": i, "total": len(todo)}
+
+    return stream_payloads(
+        payloads(), cancel_message=t("Cancelled. The chapters finished so far are saved.")
+    )
 
 
 @bp.route("/chapter_editor/<int:chapter_number>", methods=["GET"])

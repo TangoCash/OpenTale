@@ -1,6 +1,7 @@
 """Define the API client for book generation system — powered by LangChain."""
 
 import os
+import re
 import urllib.request
 import urllib.parse
 import urllib.error
@@ -973,6 +974,38 @@ Format it as a properly structured outline with clear chapter sections and event
     # ------------------------------------------------------------------
     # Continuity checker
     # ------------------------------------------------------------------
+    def regenerate_character(self, profile: str = "", other_characters: str = "", synopsis: str = "",
+                             world: str = "", instruction: str = "") -> str:
+        """One character profile, rewritten (or new when profile is empty), in the generator's format."""
+        foundation = self._foundation(synopsis, world) or ""
+        others = ""
+        if other_characters.strip():
+            others = (
+                "=== THE OTHER CHARACTERS (stay consistent with them) ===\n"
+                f"{other_characters.strip()[:8000]}\n\n"
+            )
+        wish = instruction.strip()
+        if profile.strip():
+            task = (
+                f"=== CHARACTER TO REWRITE ===\n{profile.strip()}\n\n"
+                "Rewrite only this character profile. Keep the name and the role the synopsis gives the "
+                "character unless the author asks otherwise. "
+                + (f"The author's wish: {wish}" if wish else
+                   "Make it more vivid and specific, and consistent with the story.")
+            )
+        else:
+            task = (
+                "Create ONE new character that fits this story and does not duplicate the others. "
+                + (f"The author's wish: {wish}" if wish else "")
+            )
+        prompt = (
+            f"{foundation}\n\n{others}{task}\n\n"
+            "Answer with this one profile only, in the required format, starting with the line "
+            "[Name]: and without the CHARACTER_PROFILES: heading or any other text."
+        )
+        answer = self.generate_content("character_generator", prompt).strip()
+        return re.sub(r"(?im)^\s*CHARACTER_PROFILES:\s*$\n?", "", answer).strip()
+
     def summarize_chapter(self, chapter_number: int, title: str, text: str, characters: str = "") -> str:
         """Summary + established facts of one chapter ("SUMMARY: ... FACTS: ...").
         characters: the character profiles, so names and roles are not mixed up."""

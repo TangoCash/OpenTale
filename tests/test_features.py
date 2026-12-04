@@ -283,7 +283,7 @@ def test_chapter_list_shows_word_counts(client):
         chapter = get_chapters()[0]
     assert chapter["word_count"] == 3 and chapter["min_words"] == 5000
     html = client.get("/chapters").get_data(as_text=True)
-    assert "3 words" in html
+    assert "3 / 5,000 words" in html and "Draft" in html
 
 
 def test_export_epub_and_markdown(client):
@@ -410,3 +410,78 @@ def test_short_chapter_is_extended_to_the_minimum(client, monkeypatch):
     assert sum(1 for e in events if e.get("stage") == "extend") == 2
     with open(os.path.join(BASE, "chapters", "chapter_1.txt"), encoding="utf-8") as f:
         assert len(f.read().split()) == 120
+
+
+def test_write_all_chapters_writes_only_empty_ones(client, monkeypatch):
+    from agents import BookAgents
+
+    save_config({"api_key": "test", "language": "English", "story_notes_enabled": False})
+    seen = []
+
+    def fake_stream(self, agent_name, prompt):
+        seen.append(prompt)
+        return iter([_chunk(" ".join(["word"] * 50))])
+
+    monkeypatch.setattr(BookAgents, "generate_content_stream", fake_stream)
+    _write_chapter(1, "already written")
+    _write_chapter(2, "")
+    _write_chapter(3, "")
+    events = _sse_events(client.post("/write_all_chapters_stream", json={"min_words": "50"}))
+
+    assert [e["chapter_done"] for e in events if "chapter_done" in e] == [2, 3]
+    assert events[-1].get("content") == "[DONE]"
+    with open(os.path.join(BASE, "chapters", "chapter_1.txt"), encoding="utf-8") as f:
+        assert f.read() == "already written"
+    for n in (2, 3):
+        with open(os.path.join(BASE, "chapters", f"chapter_{n}.txt"), encoding="utf-8") as f:
+            assert len(f.read().split()) == 50
+    # Nothing left: a second call is refused
+    r = client.post("/write_all_chapters_stream", json={})
+    assert r.status_code == 400
+
+
+def test_book_status_and_progress(client):
+    with client.application.app_context():
+        from storage import book_status
+
+        empty = book_status()
+    assert empty["percent"] == 0 and empty["next_step"] == "synopsis"
+    for name in ("synopsis", "world", "characters", "outline"):
+        with open(os.path.join(BASE, f"{name}.txt"), "w", encoding="utf-8") as f:
+            f.write("x")
+    _write_chapter(1, "one two")
+    _write_chapter(2, "")
+    with client.application.app_context():
+        from storage import book_status
+
+        status = book_status()
+    assert status["planned"] == 4 and status["chapters_written"] == 1
+    assert status["next_step"] == "chapter" and status["next_url"] == "/chapter/2"
+    assert status["percent"] == 90  # (4 + 1/2) / 5
+    html = client.get("/").get_data(as_text=True)
+    assert "Continue with chapter" in html and "1/2" in html
+
+
+def test_plain_text_filter():
+    from web_app import plain_text
+
+    md = "- **Key Events:**\n  * Jana finds the note\n  2. 1912 was the storm\n## Setting:\nThe harbour"
+    assert plain_text(md) == "Jana finds the note 1912 was the storm The harbour"
+    assert plain_text("a " * 50, limit=10).endswith("…")
+
+
+def test_regenerate_character(client, monkeypatch):
+    from agents import BookAgents
+
+    save_config({"api_key": "test"})
+    seen = []
+
+    def fake_generate(self, agent_name, prompt):
+        seen.append(prompt)
+        return "CHARACTER_PROFILES:\n\n[Jana Hollmann]:\n- Role: detective"
+
+    monkeypatch.setattr(BookAgents, "generate_content", fake_generate)
+    r = client.post("/regenerate_character", json={"profile": "[Jana Hollmann]:\n- Role: police", "instruction": "older"})
+    data = r.get_json()
+    assert data["success"] and data["profile"].startswith("[Jana Hollmann]:")
+    assert "CHARACTER TO REWRITE" in seen[0] and "older" in seen[0]

@@ -40,7 +40,179 @@
             </div>
         </div>
     </div>
+    {% if book_stats.unwritten %}
+    <div class="col-12 mb-4">
+        <div class="card border-success" id="writeAllCard">
+            <div class="card-body">
+                <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+                    <div>
+                        <h3 class="h5 mb-1"><i class="bi bi-magic"></i> {{ t("Write all chapters") }}</h3>
+                        <p class="text-muted mb-0 small">
+                            {{ book_stats.unwritten }} {{ t("chapters have no text yet. The AI writes them one after the other in the background; each chapter is saved as soon as it is finished. You can leave this page meanwhile.") }}
+                        </p>
+                    </div>
+                </div>
+                <form id="writeAllForm" class="row g-2 align-items-end">
+                    <div class="col-sm-4 col-lg-3">
+                        <label for="writeAllPov" class="form-label small mb-1">{{ t("Point of View") }}</label>
+                        <select class="form-select form-select-sm" id="writeAllPov">
+                            {% for v in ['First-person limited', 'Second-person', 'Third-person limited', 'Third-person omniscient'] %}
+                            <option value="{{ v }}" {% if write_defaults.point_of_view == v %}selected{% endif %}>{{ t(v) }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-sm-4 col-lg-3">
+                        <label for="writeAllTense" class="form-label small mb-1">{{ t("Tense") }}</label>
+                        <select class="form-select form-select-sm" id="writeAllTense">
+                            {% for v in ['Past tense', 'Present tense'] %}
+                            <option value="{{ v }}" {% if write_defaults.tense == v %}selected{% endif %}>{{ t(v) }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-sm-4 col-lg-2">
+                        <label for="writeAllMinWords" class="form-label small mb-1">{{ t("Minimum words") }}</label>
+                        <input type="number" class="form-control form-control-sm" id="writeAllMinWords" min="300" step="100" value="{{ write_defaults.min_words }}">
+                    </div>
+                    <div class="col-lg-4 d-flex gap-2">
+                        <button type="submit" class="btn btn-success btn-sm" id="writeAllBtn">
+                            <i class="bi bi-play-fill"></i> {{ t("Write") }} {{ book_stats.unwritten }} {{ t("chapters") }}
+                        </button>
+                        <button type="button" class="btn btn-outline-danger btn-sm d-none" id="writeAllCancelBtn">{{ t("Cancel") }}</button>
+                    </div>
+                    <div class="col-12 form-text mt-1">{{ t("Point of view, tense and minimum words apply to chapters that have no settings of their own yet.") }}</div>
+                </form>
+                <div id="writeAllProgress" class="mt-3 d-none">
+                    <div class="d-flex justify-content-between small mb-1">
+                        <span id="writeAllStage"><span class="spinner-border spinner-border-sm me-1" role="status"></span>{{ t("Starting...") }}</span>
+                        <span id="writeAllCount"></span>
+                    </div>
+                    <div class="progress" style="height: 8px;">
+                        <div class="progress-bar progress-bar-striped progress-bar-animated bg-success" id="writeAllBar" style="width: 0%;"></div>
+                    </div>
+                    <ul class="list-unstyled small mt-2 mb-0" id="writeAllDone"></ul>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
     {% include 'includes/chapter_navigation.html' %}
     {% endif %}
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+    const form = document.getElementById('writeAllForm');
+    if (!form) return;
+    const btn = document.getElementById('writeAllBtn');
+    const cancelBtn = document.getElementById('writeAllCancelBtn');
+    const progress = document.getElementById('writeAllProgress');
+    const stage = document.getElementById('writeAllStage');
+    const count = document.getElementById('writeAllCount');
+    const bar = document.getElementById('writeAllBar');
+    const doneList = document.getElementById('writeAllDone');
+    let jobId = null;
+
+    function setStage(text, spinning) {
+        stage.textContent = '';
+        if (spinning) {
+            const s = document.createElement('span');
+            s.className = 'spinner-border spinner-border-sm me-1';
+            stage.appendChild(s);
+        }
+        stage.appendChild(document.createTextNode(text));
+    }
+
+    function addLine(text, cls) {
+        const li = document.createElement('li');
+        li.className = cls || '';
+        li.textContent = text;
+        doneList.appendChild(li);
+    }
+
+    function handle(data) {
+        if (data.job_id) {
+            jobId = data.job_id;
+            if (window.registerOwnJob) window.registerOwnJob(jobId);
+        }
+        if (data.stage === 'chapter') {
+            setStage(data.label, true);
+            count.textContent = data.index + '/' + data.total;
+            bar.style.width = Math.round(100 * (data.index - 1) / data.total) + '%';
+        } else if (data.stage && data.label) {
+            // preparation or lengthening inside a chapter
+            setStage(data.label + (data.total ? ' (' + data.index + '/' + data.total + ')' : ''), true);
+        } else if (data.progress) {
+            count.textContent = (count.textContent.split(' ·')[0]) + ' · ' + data.words + ' ' + t('words');
+        } else if (data.chapter_done) {
+            bar.style.width = Math.round(100 * data.index / data.total) + '%';
+            addLine('✓ ' + t('Chapter') + ' ' + data.chapter_done + ': ' + data.words + ' ' + t('words'), 'text-success');
+        } else if (data.error) {
+            setStage(data.error, false);
+            addLine(data.error, 'text-danger');
+            finish(false);
+        } else if (data.content === '[DONE]') {
+            bar.style.width = '100%';
+            setStage(t('All chapters are written.') + ' ' + t('Reloading...'), false);
+            finish(true);
+        }
+    }
+
+    function finish(ok) {
+        cancelBtn.classList.add('d-none');
+        bar.classList.remove('progress-bar-animated');
+        btn.disabled = false;
+        if (ok) setTimeout(function () { location.reload(); }, 1500);
+    }
+
+    form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        btn.disabled = true;
+        progress.classList.remove('d-none');
+        cancelBtn.classList.remove('d-none');
+        doneList.innerHTML = '';
+        setStage(t('Starting...'), true);
+        fetch('/write_all_chapters_stream', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                point_of_view: document.getElementById('writeAllPov').value,
+                tense: document.getElementById('writeAllTense').value,
+                min_words: document.getElementById('writeAllMinWords').value
+            })
+        }).then(function (response) {
+            if (!response.ok) {
+                return response.json().then(function (d) { handle({ error: d.error || response.statusText }); });
+            }
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = '';
+            function read() {
+                return reader.read().then(function (r) {
+                    if (r.done) return;
+                    buffer += decoder.decode(r.value, { stream: true });
+                    const events = buffer.split('\n\n');
+                    buffer = events.pop();
+                    events.forEach(function (ev) {
+                        if (ev.startsWith('data: ')) {
+                            try { handle(JSON.parse(ev.substring(6))); } catch (err) { console.error(err); }
+                        }
+                    });
+                    return read();
+                });
+            }
+            return read();
+        }).catch(function (err) {
+            handle({ error: t('Connection lost. The job keeps running on the server; reload the page later.') });
+        });
+    });
+
+    cancelBtn.addEventListener('click', function () {
+        if (!jobId || !confirm(t('Stop writing? The chapters finished so far are kept.'))) return;
+        fetch('/jobs/' + jobId + '/cancel', { method: 'POST' });
+        setStage(t('Stopping after the current step...'), true);
+    });
+})();
+</script>
 {% endblock %}

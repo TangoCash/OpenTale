@@ -15,8 +15,10 @@ from routes.common import make_agents, requires
 from storage import (
     book_version_path,
     chapter_book_text,
+    get_chapter_settings,
     get_chapters,
     get_characters,
+    get_settings,
     get_synopsis,
     get_world_theme,
     manuscript_text,
@@ -48,8 +50,17 @@ def chapters_list():
         "total_chapters": len(chapters),
         "completed_chapters": len(completed),
         "ready": bool(completed),
+        "unwritten": sum(1 for c in chapters if not (c["has_content"] or c["has_been_reviewed"])),
     }
-    return render_template("chapters.html", chapters=chapters, book_stats=book_stats)
+    # Defaults for "write all chapters": the style of the last chapter that has settings
+    stored = get_settings().get("chapters", {})
+    configured = [c["chapter_number"] for c in chapters if stored.get(str(c["chapter_number"]))]
+    write_defaults = get_chapter_settings(configured[-1]) if configured else {
+        "point_of_view": "Third-person limited", "tense": "Past tense", "min_words": "3000",
+    }
+    return render_template(
+        "chapters.html", chapters=chapters, book_stats=book_stats, write_defaults=write_defaults
+    )
 
 
 EXPORT_FORMATS = {

@@ -221,6 +221,24 @@ def finalize_characters_stream():
     )
 
 
+@bp.route("/regenerate_character", methods=["POST"])
+def regenerate_character():
+    """Rewrite one character profile, or create a new one when no profile is given."""
+    data = request.json or {}
+    agents = make_agents()
+    agents.create_agents(get_world_theme(), 0)
+    profile = agents.regenerate_character(
+        profile=data.get("profile", ""),
+        other_characters=data.get("others", ""),
+        synopsis=get_synopsis(),
+        world=get_world_theme(),
+        instruction=data.get("instruction", ""),
+    )
+    if not profile.strip():
+        return jsonify({"success": False, "error": "The model returned no profile."}), 502
+    return jsonify({"success": True, "profile": profile})
+
+
 @bp.route("/save_characters", methods=["POST"])
 def save_characters():
     write_text(paths().characters_file, request.form.get("characters", ""))

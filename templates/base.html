@@ -20,41 +20,60 @@
     </script>
 </head>
 <body>
-    <header class="bg-dark text-white p-3">
-        <div class="container">
-            <div class="d-flex justify-content-between align-items-center">
-                <a class="navbar-brand d-flex align-items-center" href="/">
-                    <h1 class="h3 mb-0">{{ t("OpenTale") }}</h1>
-                </a>
-                <div class="d-flex align-items-center gap-3">
-                    <!-- Project switcher -->
-                    <div class="dropdown">
-                        <button class="btn btn-outline-light btn-sm dropdown-toggle" type="button" id="projectDropdown" data-bs-toggle="dropdown" aria-expanded="false">
-                            <i class="bi bi-book"></i> {{ current_project }}
-                        </button>
-                        <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="projectDropdown">
-                            {% for p in projects %}
-                            <li><a class="dropdown-item {% if p == current_project %}active{% endif %}" href="#" data-project="{{ p }}">{{ p }}</a></li>
-                            {% endfor %}
-                            <li><hr class="dropdown-divider"></li>
-                            <li><a class="dropdown-item" href="#" id="newProjectBtn"><i class="bi bi-plus-circle"></i> {{ t("New Project...") }}</a></li>
-                        </ul>
-                    </div>
-                    <div class="progress-tracker">
-                        <div class="btn-group" role="group">
-                            <a href="/" class="btn btn-outline-light {% if request.path == '/' %}active{% endif %}">{{ t("Home") }}</a>
-                            <a href="/synopsis" class="btn btn-outline-light {% if request.path == '/synopsis' %}active{% endif %}">{{ t("Synopsis") }}</a>
-                            <a href="/world" class="btn btn-outline-light {% if request.path == '/world' %}active{% endif %}">{{ t("World") }}</a>
-                            <a href="/characters" class="btn btn-outline-light {% if request.path == '/characters' %}active{% endif %}">{{ t("Characters") }}</a>
-                            <a href="/outline" class="btn btn-outline-light {% if request.path == '/outline' %}active{% endif %}">{{ t("Outline") }}</a>
-                            {% if chapters %}
-                            <a href="/chapters" class="btn btn-outline-light {% if request.path.startswith('/chapter') %}active{% endif %}">{{ t("Chapters") }}</a>
-                            {% endif %}
-                            <a href="/story_bible" class="btn btn-outline-light {% if request.path == '/story_bible' %}active{% endif %}">{{ t("Story Bible") }}</a>
-                            <a href="/continuity" class="btn btn-outline-light {% if request.path == '/continuity' %}active{% endif %}">{{ t("Continuity") }}</a>
-                        </div>
-                    </div>
-                    <a href="/config" class="theme-toggle config-toggle" title="{{ t('Configuration') }}" style="text-decoration: none;">
+    {% set bs = book_status %}
+    {% set nav_items = [
+        ('/', t('Home'), None, request.path == '/'),
+        ('/synopsis', t('Synopsis'), 'synopsis', request.path == '/synopsis'),
+        ('/world', t('World'), 'world', request.path == '/world'),
+        ('/characters', t('Characters'), 'characters', request.path == '/characters'),
+        ('/outline', t('Outline'), 'outline', request.path == '/outline'),
+    ] %}
+    <header class="app-header bg-dark text-white">
+        <nav class="navbar navbar-expand-xl navbar-dark container px-3 py-2">
+            <a class="navbar-brand d-flex align-items-center gap-2 me-3" href="/">
+                <span class="h4 mb-0">{{ t("OpenTale") }}</span>
+            </a>
+            <!-- Project switcher -->
+            <div class="dropdown me-auto">
+                <button class="btn btn-outline-light btn-sm dropdown-toggle project-switcher" type="button" id="projectDropdown" data-bs-toggle="dropdown" aria-expanded="false" title="{{ t('Project') }}">
+                    <i class="bi bi-book"></i> <span class="project-name">{{ current_project }}</span>
+                </button>
+                <ul class="dropdown-menu" aria-labelledby="projectDropdown">
+                    {% for p in projects %}
+                    <li><a class="dropdown-item {% if p == current_project %}active{% endif %}" href="#" data-project="{{ p }}">{{ p }}</a></li>
+                    {% endfor %}
+                    <li><hr class="dropdown-divider"></li>
+                    <li><a class="dropdown-item" href="#" id="newProjectBtn"><i class="bi bi-plus-circle"></i> {{ t("New Project...") }}</a></li>
+                </ul>
+            </div>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav" aria-controls="mainNav" aria-expanded="false" aria-label="{{ t('Menu') }}">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="mainNav">
+                <ul class="navbar-nav main-nav ms-xl-3 me-auto">
+                    {% for href, label, step, active in nav_items %}
+                    <li class="nav-item">
+                        <a href="{{ href }}" class="nav-link {% if active %}active{% endif %}" {% if active %}aria-current="page"{% endif %}>
+                            {{ label }}{% if step and bs and bs.steps[step] %} <i class="bi bi-check-circle-fill step-done" title="{{ t('Done') }}"></i>{% endif %}
+                        </a>
+                    </li>
+                    {% endfor %}
+                    {% if bs and bs.chapters_total %}
+                    <li class="nav-item">
+                        <a href="/chapters" class="nav-link {% if request.path.startswith('/chapter') or request.path.startswith('/scene') or request.path.startswith('/action_beats') %}active{% endif %}">
+                            {{ t("Chapters") }} <span class="badge rounded-pill {% if bs.chapters_written == bs.chapters_total %}text-bg-success{% else %}text-bg-secondary{% endif %}">{{ bs.chapters_written }}/{{ bs.chapters_total }}</span>
+                        </a>
+                    </li>
+                    {% endif %}
+                    <li class="nav-item">
+                        <a href="/story_bible" class="nav-link text-nowrap {% if request.path == '/story_bible' %}active{% endif %}">{{ t("Story Bible") }}</a>
+                    </li>
+                    <li class="nav-item">
+                        <a href="/continuity" class="nav-link {% if request.path == '/continuity' %}active{% endif %}">{{ t("Continuity") }}</a>
+                    </li>
+                </ul>
+                <div class="d-flex align-items-center gap-2 mt-2 mt-xl-0">
+                    <a href="/config" class="theme-toggle config-toggle {% if request.path == '/config' %}active{% endif %}" title="{{ t('Configuration') }}" style="text-decoration: none;">
                         <i class="bi bi-gear-fill"></i>
                     </a>
                     <button class="theme-toggle" id="themeToggle" type="button" aria-label="{{ t('Toggle dark mode') }}" title="{{ t('Toggle dark mode') }}">
@@ -62,7 +81,7 @@
                     </button>
                 </div>
             </div>
-        </div>
+        </nav>
     </header>
 
     <main class="container py-4">
@@ -77,23 +96,23 @@
             {% endif %}
         {% endwith %}
 
-        <div class="progress mb-4">
-            {% if request.path == '/' %}
-                <div class="progress-bar bg-success" role="progressbar" style="width: 10%;">{{ t("Start") }}</div>
-            {% elif request.path == '/synopsis' %}
-                <div class="progress-bar bg-success" role="progressbar" style="width: 20%;">{{ t("Synopsis") }}</div>
-            {% elif request.path == '/world' %}
-                <div class="progress-bar bg-success" role="progressbar" style="width: 40%;">{{ t("World") }}</div>
-            {% elif request.path == '/characters' %}
-                <div class="progress-bar bg-success" role="progressbar" style="width: 60%;">{{ t("Characters") }}</div>
-            {% elif request.path == '/outline' %}
-                <div class="progress-bar bg-success" role="progressbar" style="width: 80%;">{{ t("Outline") }}</div>
-            {% elif request.path.startswith('/chapter') %}
-                <div class="progress-bar bg-success" role="progressbar" style="width: 95%;">{{ t("Chapters") }}</div>
-            {% elif request.path.startswith('/action_beats_chat') %}
-                <div class="progress-bar bg-success" role="progressbar" style="width: 95%;">{{ t("Action Beats") }}</div>
-            {% endif %}
+        {% if bs and request.path != '/config' %}
+        <div class="book-progress mb-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 small mb-1">
+                <span class="fw-semibold">{{ t("Book progress") }}: {{ bs.percent }} %</span>
+                <span class="text-body-secondary">
+                    {{ t("Planning") }} {{ bs.planned }}/{{ bs.planning_total }}
+                    {% if bs.chapters_total %}
+                    · {{ t("Chapters") }} {{ bs.chapters_written }}/{{ bs.chapters_total }}
+                    · {{ bs.words|num }} / {{ bs.target_words|num }} {{ t("words") }}
+                    {% endif %}
+                </span>
+            </div>
+            <div class="progress" role="progressbar" aria-label="{{ t('Book progress') }}" aria-valuenow="{{ bs.percent }}" aria-valuemin="0" aria-valuemax="100" style="height: 8px;">
+                <div class="progress-bar bg-success" style="width: {{ bs.percent }}%;"></div>
+            </div>
         </div>
+        {% endif %}
 
         {% block content %}{% endblock %}
     </main>

@@ -890,11 +890,17 @@ def language_directive(language: str) -> str:
     """System-prompt suffix that makes an agent answer in the configured book language.
 
     Returns an empty string for English, the language every prompt is written in.
-    Structural markers stay in English because web_app.py parses them
-    (e.g. "Chapter 1:", "OUTLINE:", "FIX #1", "Old Text:").
+    Only the markers the code parses stay in English (e.g. "OUTLINE:", "FIX #1",
+    "Old Text:", the continuity fields); chapter headings may use the language's own
+    word for "Chapter" when the parser knows it. Descriptive labels such as "Role:" or
+    "Key Events:" are translated, so the reader sees no English in a German book.
     """
     if not language or language.strip().lower() == "english":
         return ""
+    from config import language_info
+
+    word = language_info(language).get("chapter") or "Chapter"
+    heading = f'"{word} 1: Title"' if word != "Chapter" else '"Chapter 1: Title"'
     return f"""
 
 ---
@@ -903,9 +909,15 @@ The book is being written in {language}. Write ALL of your output in {language}:
 prose, dialogue, descriptions, character profiles, world details, outlines,
 summaries, suggestions, questions and chat replies.
 
-Exception: keep the structural labels and markers that your required output format
-specifies (for example "OUTLINE:", "END OF OUTLINE", "Chapter 1:", "Key Events:",
-"WORLD_ELEMENTS:", "FIX #1", "Old Text:", "Corrected Text:") exactly as written, in
-English, so they can be parsed. Only the content after those labels is in {language}.
+Translate descriptive labels and headings of your format into {language} as well
+(for example "Role:", "Physical Description:", "Background:", "Personality:",
+"Key Events:", "Character Development:", "Setting:", "Tone:", section titles).
+Write chapter headings as {heading} (the English form "Chapter 1:" is also accepted).
+
+Keep only these technical markers exactly as written, in English, because they are
+parsed: "OUTLINE:", "END OF OUTLINE", "WORLD_ELEMENTS:", "CHARACTER_PROFILES:", "FIX #1", "Old Text:",
+"Corrected Text:", "FIXING COMPLETE", "UNABLE TO FIX", "===== VERSION 1 =====",
+"SUMMARY:", "FACTS:", "Severity:", "HIGH", "MEDIUM", "LOW", and the continuity fields "Chapters:", "Location:",
+"Issue:", "Evidence:", "Recommendation:". The content after them is in {language}.
 When you quote existing text from the book, quote it verbatim.
 """

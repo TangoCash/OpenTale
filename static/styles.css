@@ -370,3 +370,77 @@ textarea#charactersContent {
 .chat-markdown p { margin-bottom: 0.5rem; }
 .chat-markdown ul, .chat-markdown ol { margin-bottom: 0.5rem; padding-left: 1.25rem; }
 .chat-markdown h1, .chat-markdown h2, .chat-markdown h3, .chat-markdown h4 { font-size: 1rem; font-weight: 600; margin: 0.5rem 0 0.25rem; }
+
+/* ===========================
+   Header navigation and progress
+   =========================== */
+.app-header .main-nav .nav-link {
+    color: rgba(255, 255, 255, 0.8);
+    border-radius: 0.375rem;
+    padding: 0.35rem 0.7rem;
+    white-space: nowrap;
+}
+
+.app-header .main-nav .nav-link:hover {
+    color: #fff;
+    background-color: rgba(255, 255, 255, 0.1);
+}
+
+.app-header .main-nav .nav-link.active {
+    color: #212529;
+    background-color: #fff;
+}
+
+.app-header .step-done {
+    color: #4cc38a;
+    font-size: 0.8em;
+}
+
+.app-header .main-nav .nav-link.active .step-done {
+    color: #198754;
+}
+
+.app-header .project-switcher {
+    max-width: 14rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.app-header .theme-toggle.active {
+    background-color: rgba(255, 255, 255, 0.25);
+}
+
+@media (max-width: 1199.98px) {
+    .app-header .main-nav {
+        padding-top: 0.5rem;
+    }
+}
+
+/* Home page step list */
+.step-status {
+    font-size: 0.75rem;
+}
+
+/* Next-step buttons that cannot be used yet */
+a.next-step-btn.disabled {
+    pointer-events: auto;
+    cursor: not-allowed;
+}
+
+/* Chapter cards */
+.chapter-card .chapter-summary {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+/* Character cards */
+.character-card .character-role {
+    font-size: 0.85rem;
+}
+
+.character-card .character-details {
+    font-size: 0.9rem;
+}

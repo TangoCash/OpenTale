@@ -9,7 +9,7 @@
         <div class="card">
             <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
                 <h2 class="h4 mb-0">{{ t("Create Story Synopsis") }}</h2>
-                <a href="/world" class="btn btn-light btn-sm">{{ t("Next: World Setting") }} &raquo;</a>
+                <a href="/world" class="btn btn-light btn-sm next-step-btn" data-editor="synopsisEditor">{{ t("Next: World Setting") }} &raquo;</a>
             </div>
             <div class="card-body">
                 <p class="lead">{{ t("Start by chatting with the AI to develop your story's synopsis. Provide a premise, ending, and other details to build a solid foundation for your story.") }}</p>
@@ -69,7 +69,7 @@
                     </div>
                     <div class="d-flex justify-content-between">
                         <button type="submit" class="btn btn-success" id="saveSynopsisBtn">{{ t("Save Changes") }}</button>
-                        <a href="/world" class="btn btn-primary">{{ t("Continue to World Setting") }}</a>
+                        <a href="/world" class="btn btn-primary next-step-btn" data-editor="synopsisEditor">{{ t("Continue to World Setting") }}</a>
                     </div>
                 </form>
                 

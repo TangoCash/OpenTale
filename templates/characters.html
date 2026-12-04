@@ -11,7 +11,7 @@
                 <h2 class="h4 mb-0">{{ t("Character Creation") }}</h2>
                 <div>
                     <a href="/world" class="btn btn-light btn-sm">&laquo; {{ t("Back to World") }}</a>
-                    <a href="/outline" class="btn btn-light btn-sm">{{ t("Next: Outline") }} &raquo;</a>
+                    <a href="/outline" class="btn btn-light btn-sm next-step-btn" data-editor="charactersEditor">{{ t("Next: Outline") }} &raquo;</a>
                 </div>
             </div>
             <div class="card-body">
@@ -93,14 +93,26 @@
                 <h3 class="h5 mb-0">{{ t("Your Characters") }}</h3>
             </div>
             <div class="card-body">
+                <div id="characterCards" class="row g-3 mb-3"></div>
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                    <button type="button" class="btn btn-outline-primary btn-sm" id="addCharacterBtn">
+                        <i class="bi bi-person-plus"></i> {{ t("Add character") }}
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="collapse" data-bs-target="#charactersTextEditor" aria-expanded="false" aria-controls="charactersTextEditor">
+                        <i class="bi bi-pencil-square"></i> {{ t("Edit as text") }}
+                    </button>
+                    <span id="characterCardsBusy" class="d-none small text-body-secondary">
+                        <span class="spinner-border spinner-border-sm me-1" role="status"></span>{{ t("AI is thinking...") }}
+                    </span>
+                </div>
                 <form id="saveCharactersForm" action="/save_characters" method="post">
-                    <div class="mb-3">
+                    <div class="collapse mb-3" id="charactersTextEditor">
                         <label for="charactersContent" class="form-label">{{ t("Edit your characters if needed") }}:</label>
                         {{ quill_editor('charactersEditor', 'characters', characters) }}
                     </div>
                     <div class="d-flex justify-content-between">
                         <button type="submit" class="btn btn-success" id="saveCharactersBtn">{{ t("Save Changes") }}</button>
-                        <a href="/outline" class="btn btn-primary">{{ t("Continue to Outline") }}</a>
+                        <a href="/outline" class="btn btn-primary next-step-btn" data-editor="charactersEditor">{{ t("Continue to Outline") }}</a>
                     </div>
                 </form>
                 
@@ -121,6 +133,7 @@
     </div>
 </div>
 
+<script src="{{ url_for('static', filename='character-cards.js') }}"></script>
 <script>
 $(document).ready(function() {
     // Save numCharacters on change
