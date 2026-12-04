@@ -10,13 +10,13 @@ CONFIG_FILE = "config.json"
 # the prompts only need the name. "code" sets the spell-check language of the exported
 # .docx; "chapter" is the word used for chapter headings in that language.
 SUPPORTED_LANGUAGES = {
-    "English": {"label": "English", "code": "en-US", "chapter": "Chapter"},
-    "German": {"label": "German (Deutsch)", "code": "de-DE", "chapter": "Kapitel"},
-    "French": {"label": "French (Français)", "code": "fr-FR", "chapter": "Chapitre"},
-    "Spanish": {"label": "Spanish (Español)", "code": "es-ES", "chapter": "Capítulo"},
-    "Italian": {"label": "Italian (Italiano)", "code": "it-IT", "chapter": "Capitolo"},
-    "Portuguese": {"label": "Portuguese (Português)", "code": "pt-PT", "chapter": "Capítulo"},
-    "Dutch": {"label": "Dutch (Nederlands)", "code": "nl-NL", "chapter": "Hoofdstuk"},
+    "English": {"label": "English", "code": "en-US", "chapter": "Chapter", "subtitle": "A novel in {n} chapters", "contents": "Contents"},
+    "German": {"label": "German (Deutsch)", "code": "de-DE", "chapter": "Kapitel", "subtitle": "Ein Roman in {n} Kapiteln", "contents": "Inhalt"},
+    "French": {"label": "French (Français)", "code": "fr-FR", "chapter": "Chapitre", "subtitle": "Un roman en {n} chapitres", "contents": "Table des matières"},
+    "Spanish": {"label": "Spanish (Español)", "code": "es-ES", "chapter": "Capítulo", "subtitle": "Una novela en {n} capítulos", "contents": "Índice"},
+    "Italian": {"label": "Italian (Italiano)", "code": "it-IT", "chapter": "Capitolo", "subtitle": "Un romanzo in {n} capitoli", "contents": "Indice"},
+    "Portuguese": {"label": "Portuguese (Português)", "code": "pt-PT", "chapter": "Capítulo", "subtitle": "Um romance em {n} capítulos", "contents": "Índice"},
+    "Dutch": {"label": "Dutch (Nederlands)", "code": "nl-NL", "chapter": "Hoofdstuk", "subtitle": "Een roman in {n} hoofdstukken", "contents": "Inhoud"},
 }
 DEFAULT_CONFIG = {
     "model": "google/gemini-2.5-flash",
@@ -27,10 +27,18 @@ DEFAULT_CONFIG = {
     "seed": 42,
     "timeout": 1000,
     "max_tokens": 10000,
+    # Context window the model is loaded with, in tokens (LM Studio: "Context Length").
+    # Long inputs (e.g. the continuity check) are split to fit. 0 = no limit known.
+    "context_size": 32768,
     "language": "English",
     "debug": False,
     "searxng_host": "",
     "research_agent_enabled": False,
+    # Summarise finished chapters (story bible) and give the writer, the review and the
+    # continuity check the story so far. Costs one model call per changed chapter.
+    "story_notes_enabled": True,
+    # Interface language: "en" or "de"
+    "ui_language": "en",
 }
 
 
@@ -79,6 +87,7 @@ def get_config() -> Dict:
         "timeout": int(cfg.get("timeout", DEFAULT_CONFIG["timeout"])),
         "cache_seed": None,
         "max_tokens": int(cfg.get("max_tokens", DEFAULT_CONFIG["max_tokens"])),
+        "context_size": int(cfg.get("context_size") or 0),
     }
 
     return agent_config
@@ -94,7 +103,8 @@ def language_info(language: str) -> Dict:
     for name, info in SUPPORTED_LANGUAGES.items():
         if name.lower() == (language or "").strip().lower():
             return info
-    return {"label": language, "code": None, "chapter": "Chapter"}
+    english = SUPPORTED_LANGUAGES["English"]
+    return {**english, "label": language, "code": None}
 
 
 def chapter_words() -> list:

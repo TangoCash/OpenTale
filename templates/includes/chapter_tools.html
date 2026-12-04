@@ -1,0 +1,29 @@
+{# Word count (live, against the chapter's minimum) and version history with restore.
+   kind: "" for the draft, "editor" for the reviewed version. #}
+{% macro chapter_tools(chapter_number, kind, min_words, editor_id='chapterContentEditor') %}
+<div class="d-flex align-items-center gap-2 chapter-tools" data-chapter="{{ chapter_number }}" data-kind="{{ kind }}"
+     data-min-words="{{ min_words or 0 }}" data-editor="{{ editor_id }}">
+    <span class="badge bg-secondary word-count-badge" title="{{ t('Words in the editor / minimum words for this chapter') }}">–</span>
+    <button type="button" class="btn btn-outline-secondary btn-sm history-btn">🕘 {{ t('History') }}</button>
+</div>
+
+<div class="modal fade history-modal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">{{ t('Earlier versions of chapter') }} {{ chapter_number }}{% if kind == 'editor' %} ({{ t('reviewed') }}){% endif %}</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="small text-muted">{{ t('A version is kept every time this chapter is overwritten (saving, generating, reviewing, continuity fixes). The 20 most recent are kept.') }}</p>
+                <div class="history-list list-group mb-3"></div>
+                <pre class="history-preview border rounded p-2 small d-none" style="white-space: pre-wrap; max-height: 40vh; overflow:auto;"></pre>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-warning history-restore-btn" disabled>{{ t('Restore this version') }}</button>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">{{ t('Close') }}</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endmacro %}

@@ -630,6 +630,22 @@ SUMMARY: [Total issues found] issues across [N] categories.
 - If the manuscript is too short or incomplete to check certain categories, note that honestly.
 """,
 
+    "chapter_summarizer": """You keep the story bible of a novel. For the chapter you are given, write a
+summary and a list of the facts it establishes. Use exactly this format:
+
+SUMMARY:
+<120-250 words: what happens, in order; where the main characters are and what they know
+at the end of the chapter; open threads.>
+
+FACTS:
+- <Character or thing>: <fact>
+- ...
+
+Facts are concrete details later chapters must not contradict: names and spellings, ages,
+appearance, relationships, injuries, possessions, places and how they look, distances,
+dates, times of day, seasons, the passage of time, rules of the world, promises and secrets.
+One fact per line, short. Only facts stated or clearly shown in this chapter. No commentary.
+""",
     "continuity_fixer": """Output format: FIX blocks only. No reasoning. No introductions. No conclusions. No commentary of any kind.
 
 You receive ONE continuity issue and the text of the chapter(s) it concerns. Output the text

@@ -1,21 +1,22 @@
 {% extends "base.html" %}
 {% from "includes/quill_editor.html" import quill_editor %}
+{% from "includes/chapter_tools.html" import chapter_tools %}
 
-{% block title %}OpenTale - Chapter {{ chapter.chapter_number }}{% endblock %}
+{% block title %}{{ t("OpenTale - Chapter") }} {{ chapter.chapter_number }}{% endblock %}
 
 {% block content %}
 <div class="row">
     <div class="col-12 mb-4">
         <div class="card">
             <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
-                <h2 class="h4 mb-0">Chapter {{ chapter.chapter_number }}: {{ chapter.title }}</h2>
+                <h2 class="h4 mb-0">{{ t("Chapter") }} {{ chapter.chapter_number }}: {{ chapter.title }}</h2>
                 <div>
-                    <a href="/outline" class="btn btn-light btn-sm">&laquo; Back to Outline</a>
+                    <a href="/outline" class="btn btn-light btn-sm">&laquo; {{ t("Back to Outline") }}</a>
                     {% if chapter.chapter_number > 1 %}
-                    <a href="/chapter/{{ chapter.chapter_number - 1 }}" class="btn btn-light btn-sm">&laquo; Previous Chapter</a>
+                    <a href="/chapter/{{ chapter.chapter_number - 1 }}" class="btn btn-light btn-sm">&laquo; {{ t("Previous Chapter") }}</a>
                     {% endif %}
                     {% if chapter.chapter_number < chapters|length %}
-                    <a href="/chapter/{{ chapter.chapter_number + 1 }}" class="btn btn-light btn-sm">Next Chapter &raquo;</a>
+                    <a href="/chapter/{{ chapter.chapter_number + 1 }}" class="btn btn-light btn-sm">{{ t("Next Chapter") }} &raquo;</a>
                     {% endif %}
                 </div>
             </div>
@@ -26,7 +27,7 @@
                             <div class="accordion-item">
                                 <h2 class="accordion-header">
                                     <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#outlineCollapse">
-                                        Chapter Outline
+                                        {{ t("Chapter Outline") }}
                                     </button>
                                 </h2>
                                 <div id="outlineCollapse" class="accordion-collapse collapse" data-bs-parent="#chapterAccordion">
@@ -39,12 +40,12 @@
                             <div class="accordion-item">
                                 <h2 class="accordion-header">
                                     <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#prevChapterCollapse">
-                                        Previous Chapter Summary
+                                        {{ t("Previous Chapter Summary") }}
                                     </button>
                                 </h2>
                                 <div id="prevChapterCollapse" class="accordion-collapse collapse" data-bs-parent="#chapterAccordion">
                                     <div class="accordion-body">
-                                        <p><em>Automatically includes context from the previous chapter.</em></p>
+                                        <p><em>{{ t("Automatically includes context from the previous chapter.") }}</em></p>
                                     </div>
                                 </div>
                             </div>
@@ -52,12 +53,12 @@
                             <div class="accordion-item">
                                 <h2 class="accordion-header">
                                     <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#masterPromptCollapse">
-                                        Master Prompt (Optional) {% if master_prompt %}<span class="badge bg-success ms-2" style="font-size: 0.60em;">Content</span>{% endif %}
+                                        {{ t("Master Prompt (Optional)") }} {% if master_prompt %}<span class="badge bg-success ms-2" style="font-size: 0.60em;">{{ t("Content") }}</span>{% endif %}
                                     </button>
                                 </h2>
                                 <div id="masterPromptCollapse" class="accordion-collapse collapse" data-bs-parent="#chapterAccordion">
                                     <div class="accordion-body">
-                                        <p class="small text-muted">Add a master prompt here to influence the entire chapter generation. This could be a style guide, a specific tone, or high-level instructions.</p>
+                                        <p class="small text-muted">{{ t("Add a master prompt here to influence the entire chapter generation. This could be a style guide, a specific tone, or high-level instructions.") }}</p>
                                         <textarea class="form-control" id="masterPrompt" name="master_prompt" rows="4">{{ master_prompt }}</textarea>
                                     </div>
                                 </div>
@@ -65,30 +66,30 @@
                             <div class="accordion-item">
                                <h2 class="accordion-header">
                                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#styleCollapse">
-                                       Writing Style
+                                       {{ t("Writing Style") }}
                                    </button>
                                </h2>
                                <div id="styleCollapse" class="accordion-collapse collapse" data-bs-parent="#chapterAccordion">
                                    <div class="accordion-body">
                                        <div class="row">
                                            <div class="col-md-6 mb-3">
-                                               <label for="pointOfView" class="form-label">Point of View (POV)</label>
+                                               <label for="pointOfView" class="form-label">{{ t("Point of View (POV)") }}</label>
                                                <select class="form-select" id="pointOfView" name="point_of_view">
-                                                   <option value="First-person limited" {% if point_of_view == 'First-person limited' %}selected{% endif %}>First-person limited</option>
-                                                   <option value="Second-person" {% if point_of_view == 'Second-person' %}selected{% endif %}>Second-person</option>
-                                                   <option value="Third-person limited" {% if point_of_view == 'Third-person limited' %}selected{% endif %}>Third-person limited</option>
-                                                   <option value="Third-person omniscient" {% if point_of_view == 'Third-person omniscient' %}selected{% endif %}>Third-person omniscient</option>
+                                                   <option value="First-person limited" {% if point_of_view == 'First-person limited' %}selected{% endif %}>{{ t("First-person limited") }}</option>
+                                                   <option value="Second-person" {% if point_of_view == 'Second-person' %}selected{% endif %}>{{ t("Second-person") }}</option>
+                                                   <option value="Third-person limited" {% if point_of_view == 'Third-person limited' %}selected{% endif %}>{{ t("Third-person limited") }}</option>
+                                                   <option value="Third-person omniscient" {% if point_of_view == 'Third-person omniscient' %}selected{% endif %}>{{ t("Third-person omniscient") }}</option>
                                                </select>
                                            </div>
                                            <div class="col-md-6 mb-3">
-                                               <label for="tense" class="form-label">Tense</label>
+                                               <label for="tense" class="form-label">{{ t("Tense") }}</label>
                                                <select class="form-select" id="tense" name="tense">
-                                                   <option value="Past tense" {% if tense == 'Past tense' %}selected{% endif %}>Past tense</option>
-                                                   <option value="Present tense" {% if tense == 'Present tense' %}selected{% endif %}>Present tense</option>
+                                                   <option value="Past tense" {% if tense == 'Past tense' %}selected{% endif %}>{{ t("Past tense") }}</option>
+                                                   <option value="Present tense" {% if tense == 'Present tense' %}selected{% endif %}>{{ t("Present tense") }}</option>
                                                </select>
                                            </div>
                                            <div class="col-md-6 mb-3">
-                                               <label for="min_words" class="form-label">Minimum Words</label>
+                                               <label for="min_words" class="form-label">{{ t("Minimum Words") }}</label>
                                                <select class="form-select" id="min_words" name="min_words">
                                                    <option value="2500" {% if min_words == '2500' %}selected{% endif %}>2500</option>
                                                    <option value="5000" {% if min_words == '5000' %}selected{% endif %}>5000</option>
@@ -102,7 +103,7 @@
                            <div class="accordion-item">
                                 <h2 class="accordion-header">
                                     <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#actionBeatsCollapse">
-                                        Action Beats (Optional) {% if action_beats_content %}<span class="badge bg-success ms-2" style="font-size: 0.60em;">Content</span>{% endif %}
+                                        {{ t("Action Beats (Optional)") }} {% if action_beats_content %}<span class="badge bg-success ms-2" style="font-size: 0.60em;">{{ t("Content") }}</span>{% endif %}
                                     </button>
                                 </h2>
                                 <div id="actionBeatsCollapse" class="accordion-collapse collapse" data-bs-parent="#chapterAccordion">
@@ -114,26 +115,26 @@
                                                         {{ quill_editor('actionBeatsEditor', 'action_beats_content', action_beats_content) }}
                                                     </div>
                                                     <div class="d-flex justify-content-between">
-                                                        <button type="submit" class="btn btn-success btn-sm" id="saveActionBeatsBtn">Save Action Beats</button>
-                                                        <a href="/action_beats_chat/{{ chapter.chapter_number }}" class="btn btn-warning btn-sm">Go To Action Beats Editor</a>
+                                                        <button type="submit" class="btn btn-success btn-sm" id="saveActionBeatsBtn">{{ t("Save Action Beats") }}</button>
+                                                        <a href="/action_beats_chat/{{ chapter.chapter_number }}" class="btn btn-warning btn-sm">{{ t("Go To Action Beats Editor") }}</a>
                                                     </div>
                                                 </form>
 
                                                 <div id="savingActionBeatsIndicator" class="alert alert-info mt-3 d-none">
                                                     <div class="d-flex align-items-center">
                                                         <div class="spinner-border spinner-border-sm me-2" role="status">
-                                                            <span class="visually-hidden">Loading...</span>
+                                                            <span class="visually-hidden">{{ t("Loading...") }}</span>
                                                         </div>
-                                                        <div>Saving Action Beats...</div>
+                                                        <div>{{ t("Saving Action Beats...") }}</div>
                                                     </div>
                                                 </div>
                                             
                                                 <div id="savedActionBeatsIndicator" class="alert alert-success mt-3 d-none">
-                                                    <div>Action Beats saved successfully!</div>
+                                                    <div>{{ t("Action Beats saved successfully!") }}</div>
                                                 </div>
                                             {% else %}
                                                 <div class="d-flex justify-content-center">
-                                                    <a href="/action_beats_chat/{{ chapter.chapter_number }}" class="btn btn-warning">Go To Action Beats Editor</a>
+                                                    <a href="/action_beats_chat/{{ chapter.chapter_number }}" class="btn btn-warning">{{ t("Go To Action Beats Editor") }}</a>
                                                 </div>
                                             {% endif %}
                                         </div>
@@ -145,39 +146,39 @@
                         <!-- Chat interface for chapter development -->
                         <div class="card">
                             <div class="card-header bg-info text-white">
-                                <h3 class="h5 mb-0">Chapter Development Chat</h3>
+                                <h3 class="h5 mb-0">{{ t("Chapter Development Chat") }}</h3>
                             </div>
                             <div class="card-body">
                                 <div id="chatMessages" class="p-3 mb-3 border rounded" style="height: 300px; overflow-y: auto;">
                                     <div class="text-center p-3">
-                                        <p>Share additional details or ask questions about how to develop this chapter. I'll use your input along with the chapter outline to create the content.</p>
+                                        <p>{{ t("Share additional details or ask questions about how to develop this chapter. I'll use your input along with the chapter outline to create the content.") }}</p>
                                     </div>
                                 </div>
                                 
                                 <div class="d-flex">
-                                    <input type="text" id="userMessage" class="form-control me-2" placeholder="Add details, suggest scenes, or ask questions about this chapter...">
-                                    <button id="sendMessageBtn" class="btn btn-primary">Send</button>
+                                    <input type="text" id="userMessage" class="form-control me-2" placeholder="{{ t('Add details, suggest scenes, or ask questions about this chapter...') }}">
+                                    <button id="sendMessageBtn" class="btn btn-primary">{{ t("Send") }}</button>
                                 </div>
                                 
                                 {% if not chapter_content %}
                                 <div class="alert alert-info mt-3">
-                                    <h5 class="alert-heading">How to Generate Chapter Content</h5>
-                                    <p>You have two main options for generating the content for this chapter:</p>
+                                    <h5 class="alert-heading">{{ t("How to Generate Chapter Content") }}</h5>
+                                    <p>{{ t("You have two main options for generating the content for this chapter") }}:</p>
                                     <hr>
-                                    <p class="mb-1"><strong>1. Generate with Action Beats:</strong></p>
-                                    <p class="small">For fine-grained control, go to the <strong>Action Beats (Optional)</strong> section. Use the editor to create a detailed, step-by-step outline of scenes and events. When you generate the chapter, this structure will be used.</p>
+                                    <p class="mb-1"><strong>{{ t("1. Generate with Action Beats") }}:</strong></p>
+                                    <p class="small">{{ t("For fine-grained control, go to the") }} <strong>{{ t("Action Beats (Optional)") }}</strong> {{ t("section. Use the editor to create a detailed, step-by-step outline of scenes and events. When you generate the chapter, this structure will be used.") }}</p>
                                     
-                                    <p class="mb-1"><strong>2. Generate without Action Beats:</strong></p>
-                                    <p class="small">For a more hands-off approach, use the <strong>Chapter Development Chat</strong> to provide general guidance, themes, or specific details. The AI will then write the chapter based on the main chapter outline and your chat input.</p>
+                                    <p class="mb-1"><strong>{{ t("2. Generate without Action Beats") }}:</strong></p>
+                                    <p class="small">{{ t("For a more hands-off approach, use the") }} <strong>{{ t("Chapter Development Chat") }}</strong> {{ t("to provide general guidance, themes, or specific details. The AI will then write the chapter based on the main chapter outline and your chat input.") }}</p>
                                 </div>
                                 {% endif %}
                                 <div class="mt-3 d-flex">
                                     {% if chapter_content %}
-                                    <button type="button" class="btn btn-warning me-2" id="regenerateChapterBtn">Regenerate Chapter</button>
-                                    <button type="button" class="btn btn-info" id="showPromptBtn">Show Regenerate Chapter Prompt</button>
+                                    <button type="button" class="btn btn-warning me-2" id="regenerateChapterBtn">{{ t("Regenerate Chapter") }}</button>
+                                    <button type="button" class="btn btn-info" id="showPromptBtn">{{ t("Show Regenerate Chapter Prompt") }}</button>
                                     {% else %}
-                                    <button type="button" class="btn btn-success me-2" id="generateChapterBtn">Generate Chapter</button>
-                                    <button type="button" class="btn btn-info" id="showPromptBtn">Show Generate Chapter Prompt</button>
+                                    <button type="button" class="btn btn-success me-2" id="generateChapterBtn">{{ t("Generate Chapter") }}</button>
+                                    <button type="button" class="btn btn-info" id="showPromptBtn">{{ t("Show Generate Chapter Prompt") }}</button>
                                     {% endif %}
                                 </div>
                             </div>
@@ -185,13 +186,13 @@
                     </div>
                     <div class="col-md-4">
                         <div class="alert alert-info d-none">
-                            <strong>Tips for Chapter Development:</strong>
+                            <strong>{{ t("Tips for Chapter Development") }}:</strong>
                             <ul class="small mb-0">
-                                <li>Consider how this chapter advances the overall plot</li>
-                                <li>Focus on character development opportunities</li>
-                                <li>Think about pacing and tension</li>
-                                <li>Add specific scene details or settings</li>
-                                <li>Specify any dialogue or interactions you want included</li>
+                                <li>{{ t("Consider how this chapter advances the overall plot") }}</li>
+                                <li>{{ t("Focus on character development opportunities") }}</li>
+                                <li>{{ t("Think about pacing and tension") }}</li>
+                                <li>{{ t("Add specific scene details or settings") }}</li>
+                                <li>{{ t("Specify any dialogue or interactions you want included") }}</li>
                             </ul>
                         </div>
                         
@@ -203,9 +204,10 @@
                 <div id="generatingIndicator" class="alert alert-info mt-3 d-none">
                     <div class="d-flex align-items-center">
                         <div class="spinner-border spinner-border-sm me-2" role="status">
-                            <span class="visually-hidden">Loading...</span>
+                            <span class="visually-hidden">{{ t("Loading...") }}</span>
                         </div>
-                        <div>Generating chapter content... This may take several minutes.</div>
+                        <div>{{ t("Generating chapter content... This may take several minutes.") }}
+                            <div class="small text-muted d-none" data-stream-stage></div></div>
                     </div>
                 </div>
                 
@@ -214,23 +216,24 @@
                     <form id="saveChapterForm" action="/save_chapter/{{ chapter.chapter_number }}" method="post">
                         <div class="mb-3">
                             <div class="d-flex justify-content-between align-items-center">
-                                <h3 class="h5 mb-0">Chapter Content</h3>
+                                <h3 class="h5 mb-0">{{ t("Chapter Content") }}</h3>
+                                {{ chapter_tools(chapter.chapter_number, '', min_words) }}
                             </div>
                             {{ quill_editor('chapterContentEditor', 'chapter_content', chapter_content, action_beats=action_beats_content) }}
                         </div>
                         <div class="d-flex justify-content-between">
                             <div>
-                                <button type="submit" class="btn btn-success" id="saveChapterBtn">Save Chapter</button>
-                                <a href="/chapter_editor/{{ chapter.chapter_number }}" class="btn btn-warning">Go To Chapter Review Editor</a>
+                                <button type="submit" class="btn btn-success" id="saveChapterBtn">{{ t("Save Chapter") }}</button>
+                                <a href="/chapter_editor/{{ chapter.chapter_number }}" class="btn btn-warning">{{ t("Go To Chapter Review Editor") }}</a>
                             </div>
                             <div>
                                 {% if chapter.chapter_number > 1 %}
-                                <a href="/chapter/{{ chapter.chapter_number - 1 }}" class="btn btn-primary">&laquo; Previous Chapter</a>
+                                <a href="/chapter/{{ chapter.chapter_number - 1 }}" class="btn btn-primary">&laquo; {{ t("Previous Chapter") }}</a>
                                 {% endif %}
                                 {% if chapter.chapter_number < chapters|length %}
-                                <a href="/chapter/{{ chapter.chapter_number + 1 }}" class="btn btn-primary">Next Chapter &raquo;</a>
+                                <a href="/chapter/{{ chapter.chapter_number + 1 }}" class="btn btn-primary">{{ t("Next Chapter") }} &raquo;</a>
                                 {% else %}
-                                <a href="/outline" class="btn btn-primary">Back to Outline</a>
+                                <a href="/outline" class="btn btn-primary">{{ t("Back to Outline") }}</a>
                                 {% endif %}
                             </div>
                         </div>
@@ -239,14 +242,14 @@
                     <div id="savingChapterIndicator" class="alert alert-info mt-3 d-none">
                         <div class="d-flex align-items-center">
                             <div class="spinner-border spinner-border-sm me-2" role="status">
-                                <span class="visually-hidden">Loading...</span>
+                                <span class="visually-hidden">{{ t("Loading...") }}</span>
                             </div>
-                            <div>Saving chapter...</div>
+                            <div>{{ t("Saving chapter...") }}</div>
                         </div>
                     </div>
                     
                     <div id="savedChapterIndicator" class="alert alert-success mt-3 d-none">
-                        <div>Chapter saved successfully!</div>
+                        <div>{{ t("Chapter saved successfully!") }}</div>
                     </div>
                 </div>
             </div>
@@ -391,7 +394,7 @@ $(document).ready(function() {
             return readStream();
         }).catch(error => {
             console.error('Fetch error:', error);
-            alert('Error generating chapter. Please try again.');
+            alert(t('Error generating chapter. Please try again.'));
             $('#generatingIndicator').addClass('d-none');
             $('#generateChapterBtn, #regenerateChapterBtn').prop('disabled', false);
         });
@@ -454,7 +457,7 @@ $(document).ready(function() {
                 }, 3000);
             },
             error: function() {
-                alert('Error saving chapter. Please try again.');
+                alert(t('Error saving chapter. Please try again.'));
                 $('#savingChapterIndicator').addClass('d-none');
                 $('#saveChapterBtn').prop('disabled', false);
             }
@@ -483,7 +486,7 @@ $(document).ready(function() {
                 }, 3000);
             },
             error: function() {
-                alert('Error saving action beats. Please try again.');
+                alert(t('Error saving action beats. Please try again.'));
                 $('#savingActionBeatsIndicator').addClass('d-none');                
                 $('#saveActionBeatsBtn').prop('disabled', false);
             }
@@ -595,12 +598,12 @@ $(document).ready(function() {
                 showModalWithContent('Chapter Generation Prompt', data.prompt);
             }
             else {
-                alert('Error fetching prompt.');
+                alert(t('Error fetching prompt.'));
             }
         })
         .catch(error => {
             console.error('Fetch error:', error);
-            alert('Error fetching prompt. Please try again.');
+            alert(t('Error fetching prompt. Please try again.'));
         });
     });
 });

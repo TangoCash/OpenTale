@@ -19,6 +19,13 @@ A web-based application that guides you through the process of writing a book wi
 - Ability to edit and save generated content
 - All content stored in local files for easy access
 - Multi-project support — work on multiple books simultaneously
+- Story Bible — a summary and the established facts of every chapter, used as long-range memory
+- Background jobs — generation keeps running (and saves) when you close or reload the tab
+- Chapter history — every overwrite keeps a version you can restore
+- Word count against each chapter's minimum
+- Continuity check with AI fix suggestions you can review side by side (word diff) and apply
+- Export as Word (`.docx`), EPUB or Markdown
+- English or German interface
 
 ## Architecture
 
@@ -132,6 +139,8 @@ book_output/
 │       ├── chapter_1.txt
 │       ├── chapter_1_editor.txt       # Editor-reviewed version
 │       ├── chapter_1_action_beats.txt # Action beats for the chapter
+│       ├── chapter_1_notes.json       # Story Bible: summary and facts of the chapter
+│       ├── history/                   # Earlier versions (20 per chapter file)
 │       ├── chapter_2.txt
 │       └── ...
 ```
@@ -150,9 +159,12 @@ All AI provider settings are stored in `config.json` in the project root. This f
 | `temperature` | Controls randomness (0.0 - 2.0)                    | `0.7`                            |
 | `top_p`       | Nucleus sampling threshold (0.0 - 1.0)             | `1.0`                            |
 | `max_tokens`  | Maximum tokens per response                        | `10000`                          |
+| `context_size`| Context window the model is loaded with (tokens); long inputs are split to fit. `0` = unknown | `32768` |
 | `seed`        | Random seed for reproducible outputs               | `42`                             |
 | `timeout`     | API request timeout in seconds                     | `1000`                           |
 | `language`    | Default language the book is written in            | `English`                        |
+| `story_notes_enabled` | Summarise chapters for the Story Bible and use it when writing | `true`        |
+| `ui_language` | Interface language: `en` or `de`                   | `en`                             |
 | `debug`       | Enable prompt debugging (saves prompts to `prompt_debugging/`) | `false`              |
 
 ### Book Language
@@ -165,6 +177,28 @@ Every AI step (synopsis, world, characters, outline, chapters, review, chats, co
 in that language. Structural labels such as `Chapter 1:` or `FIX #1` stay in English so they can be parsed;
 the outline parser also accepts translated chapter words (`Kapitel 1:`, `Chapitre 1:`, …) and warns when it
 finds no chapters. The exported `.docx` uses the language for chapter headings and Word's spell-check.
+
+### Context size
+
+Set **Context size** to the context length your model is loaded with (LM Studio: *Context Length*).
+Prompts are checked against it before they are sent; a prompt that does not fit gives a clear message
+instead of a failed request. The continuity check splits a long book into overlapping parts that fit.
+Keep **Max Tokens** well below the context size: the answer has to fit into the same window.
+
+### Story Bible
+
+After a chapter is written or changed, the model writes a short summary and a list of established facts
+for it (one extra request per changed chapter). The writer and the review get the summaries of all earlier
+chapters ("story so far") and their facts, besides the end of the previous chapter; the continuity check
+uses them when it checks the book in parts. View, correct or refresh them on the **Story Bible** page;
+your corrections are kept when a chapter is summarised again. Switch it off with `story_notes_enabled`.
+
+### Background jobs and history
+
+Every AI generation runs on the server as a job: closing or reloading the tab does not stop it, and the
+result is still saved. Other pages show running jobs with a Cancel button. Each time a chapter file is
+overwritten, the old text is kept in `chapters/history/`; the **History** button next to the chapter
+content lists the versions and restores one.
 
 ### Flask debugger
 
@@ -192,8 +226,11 @@ Project names may contain letters, digits, spaces, `-` and `_` (up to 64 charact
 | `prompts.py`      | Prompt templates and the language directive                     |
 | `parsers.py`      | Parsing of model output (outline, fix reports, chapter clean-up) |
 | `storage.py`, `project.py` | Book files and per-request project paths               |
-| `streaming.py`    | Streamed responses; failures end with an `{"error": ...}` event and save nothing |
-| `book_export.py`  | `.docx` export                                                  |
+| `streaming.py`    | Background jobs and streamed responses; failures end with an `{"error": ...}` event and save nothing |
+| `book_export.py`  | `.docx`, EPUB and Markdown export                               |
+| `story.py`        | Story Bible: chapter summaries and facts                        |
+| `budget.py`       | Token budgets: splitting chapters into batches that fit         |
+| `i18n.py`, `locales/` | Interface translations (English text is the key)            |
 
 ## Tests
 

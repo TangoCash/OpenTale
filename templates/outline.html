@@ -1,29 +1,29 @@
 {% extends "base.html" %}
 {% from "includes/quill_editor.html" import quill_editor %}
 
-{% block title %}OpenTale - Book Outline{% endblock %}
+{% block title %}{{ t("OpenTale - Book Outline") }}{% endblock %}
 
 {% block content %}
 <div class="row">
     <div class="col-12 mb-4">
         <div class="card">
             <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
-                <h2 class="h4 mb-0">Book Outline</h2>
+                <h2 class="h4 mb-0">{{ t("Book Outline") }}</h2>
                 <div>
-                    <a href="/characters" class="btn btn-light btn-sm">&laquo; Back to Characters</a>
+                    <a href="/characters" class="btn btn-light btn-sm">&laquo; {{ t("Back to Characters") }}</a>
                     {% if chapters %}
-                    <a href="/chapter/1" class="btn btn-light btn-sm">Start Writing Chapters &raquo;</a>
+                    <a href="/chapter/1" class="btn btn-light btn-sm">{{ t("Start Writing Chapters") }} &raquo;</a>
                     {% endif %}
                 </div>
             </div>
             <div class="card-body">
                 {% if not world_theme or not characters %}
                 <div class="alert alert-warning">
-                    <strong>Warning:</strong> You need to create a world setting and characters first.
+                    <strong>{{ t("Warning") }}:</strong> {{ t("You need to create a world setting and characters first.") }}
                     {% if not world_theme %}
-                    <a href="/world" class="alert-link">Go to World Creation</a>
+                    <a href="/world" class="alert-link">{{ t("Go to World Creation") }}</a>
                     {% elif not characters %}
-                    <a href="/characters" class="alert-link">Go to Character Creation</a>
+                    <a href="/characters" class="alert-link">{{ t("Go to Character Creation") }}</a>
                     {% endif %}
                 </div>
                 {% else %}
@@ -31,7 +31,7 @@
                     <div class="accordion-item">
                         <h2 class="accordion-header">
                             <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#worldSettingCollapse">
-                                World Setting
+                                {{ t("World Setting") }}
                             </button>
                         </h2>
                         <div id="worldSettingCollapse" class="accordion-collapse collapse" data-bs-parent="#contextAccordion">
@@ -43,7 +43,7 @@
                     <div class="accordion-item">
                         <h2 class="accordion-header">
                             <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#charactersCollapse">
-                                Characters
+                                {{ t("Characters") }}
                             </button>
                         </h2>
                         <div id="charactersCollapse" class="accordion-collapse collapse" data-bs-parent="#contextAccordion">
@@ -54,10 +54,10 @@
                     </div>
                 </div>
 
-                <p class="lead">Chat with the AI to develop your book's outline. Describe your ideas for the plot structure, major story beats, and character arcs. The number of chapters will be determined by the structure of your outline.</p>
+                <p class="lead">{{ t("Chat with the AI to develop your book's outline. Describe your ideas for the plot structure, major story beats, and character arcs. The number of chapters will be determined by the structure of your outline.") }}</p>
                 
                 <div class="mb-3">
-                    <label for="numChapters" class="form-label">How many chapters would you like to create?</label>
+                    <label for="numChapters" class="form-label">{{ t("How many chapters would you like to create?") }}</label>
                     <input type="number" class="form-control" id="numChapters" name="num_chapters" min="5" max="100" value="{{ num_chapters }}">
                 </div>
                 
@@ -71,40 +71,40 @@
     <div class="col-12 mb-4" id="chatContainer">
         <div class="card">
             <div class="card-header bg-primary text-white">
-                <h3 class="h5 mb-0">Outline Development Chat</h3>
+                <h3 class="h5 mb-0">{{ t("Outline Development Chat") }}</h3>
             </div>
             <div class="card-body">
                 <div id="chatMessages" class="p-3 mb-3 border rounded" style="height: 400px; overflow-y: auto;">
                     <!-- Chat messages will appear here -->
                     {% if not outline %}
                     <div class="text-center p-3">
-                        <p>Let's brainstorm your story ideas first before creating a formal outline. Tell me about your story concept, themes, plot elements, or characters you want to focus on. We'll discuss and develop these ideas together before finalizing a chapter-by-chapter outline.</p>
+                        <p>{{ t("Let's brainstorm your story ideas first before creating a formal outline. Tell me about your story concept, themes, plot elements, or characters you want to focus on. We'll discuss and develop these ideas together before finalizing a chapter-by-chapter outline.") }}</p>
                     </div>
                     {% endif %}
                 </div>
                 
                 <div class="d-flex">
-                    <input type="text" id="userMessage" class="form-control me-2" placeholder="Share your story ideas, ask questions, explore plot possibilities...">
-                    <button id="sendMessageBtn" class="btn btn-primary">Send</button>
+                    <input type="text" id="userMessage" class="form-control me-2" placeholder="{{ t('Share your story ideas, ask questions, explore plot possibilities...') }}">
+                    <button id="sendMessageBtn" class="btn btn-primary">{{ t("Send") }}</button>
                 </div>
                 
                 {% if not outline %}
                 <div class="alert alert-info mt-3">
-                    <h5 class="alert-heading">Ready to Create Your Outline?</h5>
-                    <p>Use the chat to discuss your story with the AI. Provide details about the plot, characters, and major events. The more context you give, the better the outline will be.</p>
-                    <p class="mb-0">When you're done brainstorming, click the button below to generate the chapter-by-chapter outline.</p>
+                    <h5 class="alert-heading">{{ t("Ready to Create Your Outline?") }}</h5>
+                    <p>{{ t("Use the chat to discuss your story with the AI. Provide details about the plot, characters, and major events. The more context you give, the better the outline will be.") }}</p>
+                    <p class="mb-0">{{ t("When you're done brainstorming, click the button below to generate the chapter-by-chapter outline.") }}</p>
                 </div>
                 {% endif %}
                 <div class="mt-3">
-                    <button id="finalizeChatBtn" class="btn btn-success">Create Chapter Outline</button>
+                    <button id="finalizeChatBtn" class="btn btn-success">{{ t("Create Chapter Outline") }}</button>
                 </div>
                 
                 <div id="chatTypingIndicator" class="alert alert-info mt-3 d-none">
                     <div class="d-flex align-items-center">
                         <div class="spinner-border spinner-border-sm me-2" role="status">
-                            <span class="visually-hidden">Loading...</span>
+                            <span class="visually-hidden">{{ t("Loading...") }}</span>
                         </div>
-                        <div>AI is thinking...</div>
+                        <div>{{ t("AI is thinking...") }}</div>
                     </div>
                 </div>
             </div>
@@ -115,18 +115,18 @@
     <div class="col-12" id="outlineResultContainer" {% if not outline %}style="display: none;"{% endif %}>
         <div class="card">
             <div class="card-header bg-success text-white">
-                <h3 class="h5 mb-0">Your Book Outline</h3>
+                <h3 class="h5 mb-0">{{ t("Your Book Outline") }}</h3>
             </div>
             <div class="card-body">
                 <form id="saveOutlineForm" action="/save_outline" method="post">
                     <div class="mb-3">
-                        <label for="outlineContent" class="form-label">Edit your book outline if needed:</label>
+                        <label for="outlineContent" class="form-label">{{ t("Edit your book outline if needed") }}:</label>
                         {{ quill_editor('outlineEditor', 'outline', outline) }}
                     </div>
                     <div class="d-flex justify-content-between">
-                        <button type="submit" class="btn btn-success" id="saveOutlineBtn">Save Changes</button>
+                        <button type="submit" class="btn btn-success" id="saveOutlineBtn">{{ t("Save Changes") }}</button>
                         {% if chapters %}
-                        <a href="/chapter/1" class="btn btn-primary">Start Writing Chapter 1</a>
+                        <a href="/chapter/1" class="btn btn-primary">{{ t("Start Writing Chapter 1") }}</a>
                         {% endif %}
                     </div>
                 </form>
@@ -134,21 +134,21 @@
                 <div id="savingIndicator" class="alert alert-info mt-3 d-none">
                     <div class="d-flex align-items-center">
                         <div class="spinner-border spinner-border-sm me-2" role="status">
-                            <span class="visually-hidden">Loading...</span>
+                            <span class="visually-hidden">{{ t("Loading...") }}</span>
                         </div>
-                        <div>Saving changes...</div>
+                        <div>{{ t("Saving changes...") }}</div>
                     </div>
                 </div>
                 
                 <div id="savedIndicator" class="alert alert-success mt-3 d-none">
-                    <div>Outline saved successfully!</div>
+                    <div>{{ t("Outline saved successfully!") }}</div>
                 </div>
 
                 {% if not chapters and outline %}
                 <div class="alert alert-warning mt-3">
-                    <strong>No chapters have been created yet.</strong> Click the button below to generate chapters from your outline.
+                    <strong>{{ t("No chapters have been created yet.") }}</strong> {{ t("Click the button below to generate chapters from your outline.") }}
                     <div class="mt-2">
-                        <button id="generateChaptersBtn" class="btn btn-warning">Generate Chapters from Outline</button>
+                        <button id="generateChaptersBtn" class="btn btn-warning">{{ t("Generate Chapters from Outline") }}</button>
                     </div>
                 </div>
                 {% endif %}
@@ -381,7 +381,7 @@ $(document).ready(function() {
             console.error('Fetch error for final outline:', error);
             $('#chatTypingIndicator').addClass('d-none');
             $('#finalizeChatBtn').prop('disabled', false);
-            alert('Error finalizing outline. Please try again.');
+            alert(t('Error finalizing outline. Please try again.'));
         });
     });
     
@@ -443,7 +443,7 @@ $(document).ready(function() {
                 }, 3000);
             },
             error: function() {
-                alert('Error saving outline. Please try again.');
+                alert(t('Error saving outline. Please try again.'));
                 $('#savingIndicator').addClass('d-none');
                 $('#saveOutlineBtn').prop('disabled', false);
             }
@@ -469,13 +469,13 @@ $(document).ready(function() {
                 } else {
                     alert(response.error || 'Error generating chapters. Please try again.');
                     $('#generateChaptersBtn').prop('disabled', false);
-                    $('#generateChaptersBtn').text('Generate Chapters');
+                    $('#generateChaptersBtn').text(t('Generate Chapters'));
                 }
             },
             error: function() {
-                alert('Error generating chapters. Please try again.');
+                alert(t('Error generating chapters. Please try again.'));
                 $('#generateChaptersBtn').prop('disabled', false);
-                $('#generateChaptersBtn').text('Generate Chapters');
+                $('#generateChaptersBtn').text(t('Generate Chapters'));
             }
         });
     });

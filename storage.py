@@ -3,6 +3,8 @@
 import json
 import math
 import os
+import re
+from datetime import datetime
 
 from config import default_language
 from project import paths
@@ -18,10 +20,75 @@ def read_text(path: str, strip: bool = True) -> str:
     return ""
 
 
+HISTORY_KEEP = 20
+_HISTORY_FILE_RE = re.compile(r"^chapter_(\d+)(_editor)?\.txt$")
+
+
 def write_text(path: str, content: str):
+    """Write a file. Chapter texts (draft and reviewed version) keep their previous
+    content in chapters/history/ first, so every overwrite can be undone."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
+    if _HISTORY_FILE_RE.match(os.path.basename(path)):
+        _backup_version(path, content or "")
     with open(path, "w", encoding="utf-8") as f:
         f.write(content or "")
+
+
+# ---------------------------------------------------------------- chapter history
+
+def _history_dir(path: str) -> str:
+    name = os.path.splitext(os.path.basename(path))[0]
+    return os.path.join(os.path.dirname(path), "history", name)
+
+
+def _backup_version(path: str, new_content: str):
+    """Store the current content of `path` before it is replaced (if it differs)."""
+    if not os.path.exists(path):
+        return
+    old = read_text(path, strip=False)
+    if not old.strip() or old == new_content:
+        return
+    folder = _history_dir(path)
+    os.makedirs(folder, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    with open(os.path.join(folder, f"{stamp}.txt"), "w", encoding="utf-8") as f:
+        f.write(old)
+    versions = sorted(os.listdir(folder))
+    for name in versions[:-HISTORY_KEEP]:
+        os.remove(os.path.join(folder, name))
+
+
+def list_versions(chapter_number: int, kind: str = "") -> list:
+    """Saved earlier versions of a chapter, newest first."""
+    folder = _history_dir(paths().chapter_file(chapter_number, kind))
+    if not os.path.isdir(folder):
+        return []
+    versions = []
+    for name in sorted(os.listdir(folder), reverse=True):
+        if not name.endswith(".txt"):
+            continue
+        text = read_text(os.path.join(folder, name), strip=False)
+        stamp = datetime.strptime(name[:-4], "%Y%m%d-%H%M%S-%f")
+        versions.append({
+            "id": name[:-4],
+            "time": stamp.strftime("%Y-%m-%d %H:%M:%S"),
+            "words": count_words(text),
+            "preview": " ".join(text.split())[:200],
+        })
+    return versions
+
+
+def read_version(chapter_number: int, kind: str, version_id: str) -> str:
+    if not re.fullmatch(r"\d{8}-\d{6}-\d{6}", version_id or ""):
+        raise ValueError("Invalid version id")
+    path = os.path.join(_history_dir(paths().chapter_file(chapter_number, kind)), f"{version_id}.txt")
+    if not os.path.exists(path):
+        raise FileNotFoundError(version_id)
+    return read_text(path, strip=False)
+
+
+def count_words(text: str) -> int:
+    return len(re.findall(r"\w+(?:['’-]\w+)*", text or ""))
 
 
 def write_json(path: str, data):
@@ -69,11 +136,19 @@ def get_chapters() -> list:
             except json.JSONDecodeError:
                 chapters = []
 
+    chapter_settings = get_settings().get("chapters", {}) if chapters else {}
     for chapter in chapters:
         n = chapter["chapter_number"]
         chapter["has_content"] = _has_content(p.chapter_file(n))
         chapter["has_been_reviewed"] = _has_content(p.chapter_file(n, "editor"))
         chapter["has_action_beats"] = _has_content(p.chapter_file(n, "action_beats"))
+        # Words of the version that goes into the book, against the chapter's minimum
+        written = chapter["has_content"] or chapter["has_been_reviewed"]
+        chapter["word_count"] = count_words(read_text(book_version_path(n))) if written else 0
+        try:
+            chapter["min_words"] = int(chapter_settings.get(str(n), {}).get("min_words") or 5000)
+        except (TypeError, ValueError):
+            chapter["min_words"] = 5000
     return chapters
 
 

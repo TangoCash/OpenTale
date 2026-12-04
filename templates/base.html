@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en" data-bs-theme="light">
+<html lang="{{ ui_lang }}" data-bs-theme="light">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}OpenTale{% endblock %}</title>
+    <title>{% block title %}{{ t("OpenTale") }}{% endblock %}</title>
 
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.7/dist/css/bootstrap.min.css" rel="stylesheet" >
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.13.1/font/bootstrap-icons.min.css" rel="stylesheet" >
@@ -24,7 +24,7 @@
         <div class="container">
             <div class="d-flex justify-content-between align-items-center">
                 <a class="navbar-brand d-flex align-items-center" href="/">
-                    <h1 class="h3 mb-0">OpenTale</h1>
+                    <h1 class="h3 mb-0">{{ t("OpenTale") }}</h1>
                 </a>
                 <div class="d-flex align-items-center gap-3">
                     <!-- Project switcher -->
@@ -37,26 +37,27 @@
                             <li><a class="dropdown-item {% if p == current_project %}active{% endif %}" href="#" data-project="{{ p }}">{{ p }}</a></li>
                             {% endfor %}
                             <li><hr class="dropdown-divider"></li>
-                            <li><a class="dropdown-item" href="#" id="newProjectBtn"><i class="bi bi-plus-circle"></i> New Project...</a></li>
+                            <li><a class="dropdown-item" href="#" id="newProjectBtn"><i class="bi bi-plus-circle"></i> {{ t("New Project...") }}</a></li>
                         </ul>
                     </div>
                     <div class="progress-tracker">
                         <div class="btn-group" role="group">
-                            <a href="/" class="btn btn-outline-light {% if request.path == '/' %}active{% endif %}">Home</a>
-                            <a href="/synopsis" class="btn btn-outline-light {% if request.path == '/synopsis' %}active{% endif %}">Synopsis</a>
-                            <a href="/world" class="btn btn-outline-light {% if request.path == '/world' %}active{% endif %}">World</a>
-                            <a href="/characters" class="btn btn-outline-light {% if request.path == '/characters' %}active{% endif %}">Characters</a>
-                            <a href="/outline" class="btn btn-outline-light {% if request.path == '/outline' %}active{% endif %}">Outline</a>
+                            <a href="/" class="btn btn-outline-light {% if request.path == '/' %}active{% endif %}">{{ t("Home") }}</a>
+                            <a href="/synopsis" class="btn btn-outline-light {% if request.path == '/synopsis' %}active{% endif %}">{{ t("Synopsis") }}</a>
+                            <a href="/world" class="btn btn-outline-light {% if request.path == '/world' %}active{% endif %}">{{ t("World") }}</a>
+                            <a href="/characters" class="btn btn-outline-light {% if request.path == '/characters' %}active{% endif %}">{{ t("Characters") }}</a>
+                            <a href="/outline" class="btn btn-outline-light {% if request.path == '/outline' %}active{% endif %}">{{ t("Outline") }}</a>
                             {% if chapters %}
-                            <a href="/chapters" class="btn btn-outline-light {% if request.path.startswith('/chapter') %}active{% endif %}">Chapters</a>
+                            <a href="/chapters" class="btn btn-outline-light {% if request.path.startswith('/chapter') %}active{% endif %}">{{ t("Chapters") }}</a>
                             {% endif %}
-                            <a href="/continuity" class="btn btn-outline-light {% if request.path == '/continuity' %}active{% endif %}">Continuity</a>
+                            <a href="/story_bible" class="btn btn-outline-light {% if request.path == '/story_bible' %}active{% endif %}">{{ t("Story Bible") }}</a>
+                            <a href="/continuity" class="btn btn-outline-light {% if request.path == '/continuity' %}active{% endif %}">{{ t("Continuity") }}</a>
                         </div>
                     </div>
-                    <a href="/config" class="theme-toggle config-toggle" title="Configuration" style="text-decoration: none;">
+                    <a href="/config" class="theme-toggle config-toggle" title="{{ t('Configuration') }}" style="text-decoration: none;">
                         <i class="bi bi-gear-fill"></i>
                     </a>
-                    <button class="theme-toggle" id="themeToggle" type="button" aria-label="Toggle dark mode" title="Toggle dark mode">
+                    <button class="theme-toggle" id="themeToggle" type="button" aria-label="{{ t('Toggle dark mode') }}" title="{{ t('Toggle dark mode') }}">
                         <i class="bi bi-moon-fill" id="themeIcon"></i>
                     </button>
                 </div>
@@ -70,7 +71,7 @@
                 {% for category, message in messages %}
                     <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
                         {{ message }}
-                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="{{ t('Close') }}"></button>
                     </div>
                 {% endfor %}
             {% endif %}
@@ -78,19 +79,19 @@
 
         <div class="progress mb-4">
             {% if request.path == '/' %}
-                <div class="progress-bar bg-success" role="progressbar" style="width: 10%;">Start</div>
+                <div class="progress-bar bg-success" role="progressbar" style="width: 10%;">{{ t("Start") }}</div>
             {% elif request.path == '/synopsis' %}
-                <div class="progress-bar bg-success" role="progressbar" style="width: 20%;">Synopsis</div>
+                <div class="progress-bar bg-success" role="progressbar" style="width: 20%;">{{ t("Synopsis") }}</div>
             {% elif request.path == '/world' %}
-                <div class="progress-bar bg-success" role="progressbar" style="width: 40%;">World</div>
+                <div class="progress-bar bg-success" role="progressbar" style="width: 40%;">{{ t("World") }}</div>
             {% elif request.path == '/characters' %}
-                <div class="progress-bar bg-success" role="progressbar" style="width: 60%;">Characters</div>
+                <div class="progress-bar bg-success" role="progressbar" style="width: 60%;">{{ t("Characters") }}</div>
             {% elif request.path == '/outline' %}
-                <div class="progress-bar bg-success" role="progressbar" style="width: 80%;">Outline</div>
+                <div class="progress-bar bg-success" role="progressbar" style="width: 80%;">{{ t("Outline") }}</div>
             {% elif request.path.startswith('/chapter') %}
-                <div class="progress-bar bg-success" role="progressbar" style="width: 95%;">Chapters</div>
+                <div class="progress-bar bg-success" role="progressbar" style="width: 95%;">{{ t("Chapters") }}</div>
             {% elif request.path.startswith('/action_beats_chat') %}
-                <div class="progress-bar bg-success" role="progressbar" style="width: 95%;">Action Beats</div>
+                <div class="progress-bar bg-success" role="progressbar" style="width: 95%;">{{ t("Action Beats") }}</div>
             {% endif %}
         </div>
 
@@ -99,10 +100,11 @@
 
     <footer class="bg-light py-3 mt-5">
         <div class="container text-center">
-            <p class="mb-0">OpenTale - Open Source Project</p>
+            <p class="mb-0">{{ t("OpenTale - Open Source Project") }}</p>
         </div>
     </footer>
 
+    <script>window.I18N = {{ ui_strings | tojson }};</script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.7/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/showdown@2.1.0/dist/showdown.min.js"></script>
@@ -110,6 +112,8 @@
     <script src="https://unpkg.com/turndown/dist/turndown.js"></script>
     <script src="{{ url_for('static', filename='quill-handler.js') }}"></script>
     <script src="{{ url_for('static', filename='scripts.js') }}"></script>
+    <script src="{{ url_for('static', filename='jobs.js') }}"></script>
+    <script src="{{ url_for('static', filename='chapter-tools.js') }}"></script>
     {% block scripts %}{% endblock %}
     <script>
         document.addEventListener('DOMContentLoaded', function () {

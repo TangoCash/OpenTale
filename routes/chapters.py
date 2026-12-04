@@ -22,10 +22,13 @@ from storage import (
     get_paginated_chapters_from_request,
     get_previous_chapter_context,
     get_world_theme,
+    list_versions,
     read_text,
+    read_version,
     update_chapter_settings,
     write_text,
 )
+from story import notes_enabled, update_notes_iter, writer_context
 from streaming import stream_llm, stream_payloads
 
 bp = Blueprint("chapters", __name__)
@@ -68,6 +71,30 @@ def _research_brief(agents, chapter_number, chapter_data, chapter_outline, world
         return ""  # research must never block chapter generation
 
 
+def previous_context_stream(agents, chapters, chapter_number, refresh=True):
+    """Generator: refreshes the notes of earlier chapters (yielding stage payloads) and
+    returns the "previous chapters" context: story so far, established facts and the end
+    of the previous chapter. Use with `ctx = yield from ...` or drain()."""
+    last_end = get_previous_chapter_context(chapter_number)
+    if chapter_number <= 1 or not notes_enabled():
+        return last_end
+    if refresh:
+        earlier = [c["chapter_number"] for c in chapters if c["chapter_number"] < chapter_number]
+        yield from update_notes_iter(agents, chapters, numbers=earlier)
+    budget = agents.input_budget()
+    # A quarter of the prompt for summaries and facts; a fixed cap if the context size is unknown
+    return writer_context(chapters, chapter_number, last_end, budget // 4 if budget else 6000)
+
+
+def drain(gen):
+    """Run a generator to its end and return its return value (payloads are dropped)."""
+    while True:
+        try:
+            next(gen)
+        except StopIteration as stop:
+            return stop.value
+
+
 # ---------------------------------------------------------------- chapter page
 
 @bp.route("/chapter/<int:chapter_number>", methods=["GET", "POST"])
@@ -90,6 +117,7 @@ def chapter(chapter_number):
         world_theme = get_world_theme()
         agents = make_agents(chapters)
         agents.create_agents(world_theme, len(chapters))
+        previous_context = drain(previous_context_stream(agents, chapters, chapter_number))
         user_prompt = fmt_user(
             prompts.CHAPTER_GENERATION_PROMPT,
             master_prompt=form.get("master_prompt", ""),
@@ -100,7 +128,7 @@ def chapter(chapter_number):
             relevant_characters=get_characters(),
             scene_details="",
             action_beats=form.get("action_beats_content", ""),
-            previous_context=get_previous_chapter_context(chapter_number),
+            previous_context=previous_context,
             research_brief="",
             point_of_view=point_of_view,
             tense=tense,
@@ -146,7 +174,6 @@ def _handle_chapter_stream(chapter_number, agent_name):
 
     world_theme = get_world_theme()
     characters = get_characters()
-    previous_context = get_previous_chapter_context(chapter_number)
     language = book_language()
     chapter_outline = _chapter_outline(chapter_data, data.get("additional_context", ""))
 
@@ -157,6 +184,11 @@ def _handle_chapter_stream(chapter_number, agent_name):
         agents, chapter_number, chapter_data, chapter_outline, world_theme, characters
     )
     p = paths()
+    # The prompt preview only uses the notes that exist; a real run refreshes them first.
+    previous_context = (
+        drain(previous_context_stream(agents, chapters, chapter_number, refresh=False))
+        if show_prompt else ""
+    )
 
     # Editor -> multi-agent revision pipeline
     if agent_name == "editor":
@@ -205,41 +237,50 @@ def _handle_chapter_stream(chapter_number, agent_name):
             return jsonify({"system_prompt": system_prompt, "user_prompt": user_prompt})
 
         editor_path = p.chapter_file(chapter_number, "editor")
-        return stream_payloads(
-            agents.revise_chapter_stream(revision_context),
-            lambda text: write_text(editor_path, text),
-        )
+
+        def review_payloads():
+            revision_context["previous_context"] = yield from previous_context_stream(
+                agents, chapters, chapter_number
+            )
+            yield from agents.revise_chapter_stream(revision_context)
+
+        return stream_payloads(review_payloads(), lambda text: write_text(editor_path, text))
 
     # Writer -> single-agent chapter generation
-    user_prompt = fmt_user(
-        prompts.CHAPTER_GENERATION_PROMPT,
-        master_prompt=master_prompt,
-        chapter_number=chapter_number,
-        chapter_title=chapter_data["title"],
-        chapter_outline=chapter_outline,
-        world_theme=world_theme,
-        relevant_characters=characters,
-        scene_details="",
-        action_beats=action_beats,
-        previous_context=previous_context,
-        research_brief=research_brief,
-        point_of_view=point_of_view,
-        tense=tense,
-        min_words=min_words,
-        min_tokens=_min_tokens(min_words),
-        language=language,
-    )
+    def writer_prompt(context):
+        return fmt_user(
+            prompts.CHAPTER_GENERATION_PROMPT,
+            master_prompt=master_prompt,
+            chapter_number=chapter_number,
+            chapter_title=chapter_data["title"],
+            chapter_outline=chapter_outline,
+            world_theme=world_theme,
+            relevant_characters=characters,
+            scene_details="",
+            action_beats=action_beats,
+            previous_context=context,
+            research_brief=research_brief,
+            point_of_view=point_of_view,
+            tense=tense,
+            min_words=min_words,
+            min_tokens=_min_tokens(min_words),
+            language=language,
+        )
+
     if show_prompt:
         return jsonify({
             "system_prompt": agents.system_prompts.get(agent_name, ""),
-            "user_prompt": user_prompt,
+            "user_prompt": writer_prompt(previous_context),
         })
 
+    def writer_payloads():
+        context = yield from previous_context_stream(agents, chapters, chapter_number)
+        for chunk in agents.generate_content_stream(agent_name, writer_prompt(context)):
+            if chunk.content:
+                yield {"content": chunk.content}
+
     chapter_path = p.chapter_file(chapter_number)
-    return stream_llm(
-        agents.generate_content_stream(agent_name, user_prompt),
-        lambda text: write_text(chapter_path, text),
-    )
+    return stream_payloads(writer_payloads(), lambda text: write_text(chapter_path, text))
 
 
 @bp.route("/chapter_stream/<int:chapter_number>", methods=["POST"])
@@ -276,6 +317,48 @@ def chapter_editor(chapter_number):
         min_tokens=_min_tokens(style["min_words"]),
         **style,
     )
+
+
+# ---------------------------------------------------------------- version history
+
+def _history_kind():
+    kind = request.args.get("kind", "")
+    if kind not in ("", "editor"):
+        raise ValueError("kind must be '' (draft) or 'editor' (reviewed version)")
+    return kind
+
+
+@bp.route("/chapter_history/<int:chapter_number>", methods=["GET"])
+def chapter_history(chapter_number):
+    """Earlier versions of a chapter (?kind=editor for the reviewed version)."""
+    try:
+        kind = _history_kind()
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    return jsonify(list_versions(chapter_number, kind))
+
+
+@bp.route("/chapter_history/<int:chapter_number>/<version_id>", methods=["GET"])
+def chapter_version(chapter_number, version_id):
+    try:
+        return jsonify({"content": read_version(chapter_number, _history_kind(), version_id)})
+    except (ValueError, FileNotFoundError):
+        return jsonify({"error": "Version not found"}), 404
+
+
+@bp.route("/chapter_restore/<int:chapter_number>", methods=["POST"])
+def chapter_restore(chapter_number):
+    """Restore an earlier version. The current text is kept in the history too."""
+    data = request.json or {}
+    kind = data.get("kind", "")
+    if kind not in ("", "editor"):
+        return jsonify({"success": False, "error": "Invalid kind"}), 400
+    try:
+        content = read_version(chapter_number, kind, data.get("version_id", ""))
+    except (ValueError, FileNotFoundError):
+        return jsonify({"success": False, "error": "Version not found"}), 404
+    write_text(paths().chapter_file(chapter_number, kind), content)
+    return jsonify({"success": True, "content": content})
 
 
 # ---------------------------------------------------------------- inline editor

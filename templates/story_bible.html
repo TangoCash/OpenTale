@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+
+{% block title %}{{ t("OpenTale -") }} {{ t("Story Bible") }}{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12 mb-3">
+        <div class="card">
+            <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div>
+                    <h2 class="h4 mb-1">{{ t("Story Bible") }}</h2>
+                    <p class="text-muted mb-0 small">
+                        {{ t("A summary and the established facts of every written chapter. The writer and the review get the story so far from here, and the continuity check uses it when a book is too long to check at once. You can correct both; your edits are kept when a chapter is summarised again.") }}
+                    </p>
+                    {% if not notes_enabled %}
+                    <div class="alert alert-warning small mt-2 mb-0 py-1">
+                        {{ t("Story notes are switched off on the Configuration page, so they are not used for writing.") }}
+                    </div>
+                    {% endif %}
+                </div>
+                <div class="text-end">
+                    <button class="btn btn-primary" id="updateBibleBtn">
+                        <i class="bi bi-arrow-repeat"></i> {{ t("Update changed chapters") }}
+                    </button>
+                    <div class="small text-muted mt-1 d-none" id="bibleProgress">
+                        <span class="spinner-border spinner-border-sm me-1"></span>
+                        <span data-stream-stage>{{ t("Starting…") }}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% if not entries %}
+    <div class="col-12">
+        <div class="alert alert-warning">{{ t("No chapters have been created yet.") }}</div>
+    </div>
+    {% endif %}
+
+    {% set badges = {
+        "current": ("bg-success", t("Up to date")),
+        "outdated": ("bg-warning text-dark", t("Chapter changed")),
+        "missing": ("bg-secondary", t("Not summarised yet")),
+        "no_text": ("bg-body-secondary text-body border", t("Not written yet")),
+    } %}
+    {% for e in entries %}
+    <div class="col-12 mb-3">
+        <div class="card bible-entry" data-chapter="{{ e.number }}">
+            <div class="card-header d-flex align-items-center gap-2 flex-wrap">
+                <strong>{{ t("Chapter") }} {{ e.number }}: {{ e.title }}</strong>
+                <span class="badge {{ badges[e.status][0] }}">{{ badges[e.status][1] }}</span>
+                {% if e.has_text %}
+                <a href="/chapter/{{ e.number }}" class="small ms-1">{{ t("Open chapter") }}</a>
+                <button class="btn btn-sm btn-outline-secondary ms-auto regenerate-btn"
+                        title="{{ t('Summarise this chapter again; replaces your edits') }}">
+                    <i class="bi bi-stars"></i> {{ t("Summarise again") }}
+                </button>
+                {% endif %}
+            </div>
+            {% if e.summary or e.facts %}
+            <div class="card-body">
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label small mb-1">
+                            {{ t("Summary") }}
+                            {% if e.summary_edited %}<span class="badge bg-info text-dark">{{ t("edited") }}</span>{% endif %}
+                        </label>
+                        <textarea class="form-control form-control-sm bible-summary" rows="8">{{ e.summary }}</textarea>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small mb-1">
+                            {{ t("Established facts") }}
+                            {% if e.facts_edited %}<span class="badge bg-info text-dark">{{ t("edited") }}</span>{% endif %}
+                        </label>
+                        <textarea class="form-control form-control-sm bible-facts" rows="8">{{ e.facts }}</textarea>
+                    </div>
+                </div>
+                <div class="mt-2 d-flex align-items-center gap-2">
+                    <button class="btn btn-sm btn-success save-bible-btn">{{ t("Save") }}</button>
+                    <span class="small text-success d-none saved-note">{{ t("Saved.") }}</span>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<script>
+$(function() {
+    function runUpdate(body) {
+        $('#updateBibleBtn, .regenerate-btn').prop('disabled', true);
+        $('#bibleProgress').removeClass('d-none');
+        let failed = false;
+        let buffer = '';
+        fetch('/story_bible_stream', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+        }).then(response => {
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            function read() {
+                return reader.read().then(({ value, done }) => {
+                    if (done) {
+                        if (!failed) location.reload();
+                        $('#updateBibleBtn, .regenerate-btn').prop('disabled', false);
+                        $('#bibleProgress').addClass('d-none');
+                        return;
+                    }
+                    buffer += decoder.decode(value, { stream: true });
+                    const events = buffer.split('\n\n');
+                    buffer = events.pop();
+                    events.forEach(ev => {
+                        if (!ev.startsWith('data: ')) return;
+                        try {
+                            const data = JSON.parse(ev.substring(6));
+                            if (data.error) failed = true;
+                            handleStreamNotice(data);
+                        } catch (e) { console.error(e); }
+                    });
+                    return read();
+                });
+            }
+            return read();
+        }).catch(err => {
+            showStreamError(String(err));
+            $('#updateBibleBtn, .regenerate-btn').prop('disabled', false);
+            $('#bibleProgress').addClass('d-none');
+        });
+    }
+
+    $('#updateBibleBtn').on('click', () => runUpdate({}));
+
+    $('.regenerate-btn').on('click', function() {
+        const n = $(this).closest('.bible-entry').data('chapter');
+        if (!confirm(t('Summarise this chapter again? Your edits to its summary and facts are replaced.'))) return;
+        runUpdate({ chapters: [n], force: true });
+    });
+
+    $('.save-bible-btn').on('click', function() {
+        const card = $(this).closest('.bible-entry');
+        const note = card.find('.saved-note');
+        fetch('/story_bible/' + card.data('chapter'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                summary: card.find('.bible-summary').val(),
+                facts: card.find('.bible-facts').val()
+            })
+        }).then(r => r.json()).then(res => {
+            if (!res.success) { showStreamError(res.error || t('Saving failed.')); return; }
+            note.removeClass('d-none');
+            setTimeout(() => note.addClass('d-none'), 2000);
+        }).catch(err => showStreamError(String(err)));
+    });
+});
+</script>
+{% endblock %}

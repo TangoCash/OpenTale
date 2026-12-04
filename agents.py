@@ -60,6 +60,42 @@ def check_openai_connection(agent_config: Dict):
         )
 
 
+# ----------------------------------------------------------------------
+# Context window
+# ----------------------------------------------------------------------
+
+# Rough token estimate. Real tokenizers average 3.5-4.5 characters per token for
+# English and slightly fewer for German; 3.2 errs on the safe side.
+CHARS_PER_TOKEN = 3.2
+# Room kept free for the model's answer when max_tokens is larger than this.
+ANSWER_RESERVE_CAP = 8192
+
+
+def estimate_tokens(text: str) -> int:
+    return int(len(text or "") / CHARS_PER_TOKEN) + 1
+
+
+def input_token_budget(context_size: int, max_tokens: int) -> int:
+    """Tokens a prompt may use. 0 = unknown (no context size configured)."""
+    if not context_size:
+        return 0
+    reserve = min(max_tokens or ANSWER_RESERVE_CAP, ANSWER_RESERVE_CAP)
+    return max(1024, int(context_size) - reserve)
+
+
+class ContextTooLongError(Exception):
+    """A prompt does not fit into the model's context window."""
+
+    def __init__(self, used: int, budget: int, context_size: int):
+        self.used, self.budget, self.context_size = used, budget, context_size
+        super().__init__(
+            f"This request needs about {used:,} tokens, but only about {budget:,} fit "
+            f"(context size {context_size:,} minus room for the answer). Increase the context "
+            "length the model is loaded with (in LM Studio: model settings, Context Length) and "
+            "the Context size on the Configuration page, or shorten the input."
+        )
+
+
 class BookAgents:
     def __init__(
         self,
@@ -80,23 +116,24 @@ class BookAgents:
 
         config = agent_config["config_list"][0]
 
-        # LangChain ChatOpenAI client — unified interface for all LLM calls
-        self.llm = ChatOpenAI(
+        # LangChain ChatOpenAI clients: one for normal calls, one for streaming.
+        # All settings from the config page are passed on (top_p, seed and timeout were
+        # previously ignored).
+        client_kwargs = dict(
             base_url=config["base_url"],
             api_key=config["api_key"],
             model=config["model"],
             temperature=agent_config.get("temperature", 0.7),
+            top_p=agent_config.get("top_p"),
+            seed=agent_config.get("seed"),
             max_tokens=agent_config.get("max_tokens", 10000),
+            timeout=agent_config.get("timeout"),
+            max_retries=2,  # transient network/server errors
         )
-
-        # Streaming-enabled variant (stream=True forces streaming mode)
-        self.streaming_llm = ChatOpenAI(
-            base_url=config["base_url"],
-            api_key=config["api_key"],
-            model=config["model"],
-            temperature=agent_config.get("temperature", 0.7),
-            max_tokens=agent_config.get("max_tokens", 10000),
-        )
+        self.llm = ChatOpenAI(**client_kwargs)
+        self.streaming_llm = ChatOpenAI(**client_kwargs)
+        self.context_size = int(agent_config.get("context_size") or 0)
+        self.max_tokens = int(agent_config.get("max_tokens") or 0)
 
         self.system_prompts: Dict[str, str] = {}
 
@@ -131,11 +168,28 @@ class BookAgents:
                 return out
         return [SystemMessage(content=directive.strip())] + out
 
+    def input_budget(self) -> int:
+        """Tokens available for a prompt: the context size minus room for the answer.
+        0 means unknown (no context size configured)."""
+        return input_token_budget(self.context_size, self.max_tokens)
+
+    def _check_size(self, msgs: List):
+        budget = self.input_budget()
+        if not budget:
+            return
+        used = estimate_tokens("".join(str(m.content) for m in msgs))
+        if used > budget:
+            raise ContextTooLongError(used, budget, self.context_size)
+
     def _invoke(self, msgs: List):
-        return self.llm.invoke(self._localize(msgs))
+        msgs = self._localize(msgs)
+        self._check_size(msgs)
+        return self.llm.invoke(msgs)
 
     def _stream(self, msgs: List):
-        return self.streaming_llm.stream(self._localize(msgs))
+        msgs = self._localize(msgs)
+        self._check_size(msgs)
+        return self.streaming_llm.stream(msgs)
 
     # ------------------------------------------------------------------
     # Debug helpers
@@ -362,6 +416,7 @@ The book has {num_chapters} chapters total, but during this chat focus on story 
             "inline_continuer": prompts.SYSTEM_PROMPTS["inline_continuer"],
             "continuity_checker": prompts.SYSTEM_PROMPTS["continuity_checker"],
             "continuity_fixer": prompts.SYSTEM_PROMPTS["continuity_fixer"],
+            "chapter_summarizer": prompts.SYSTEM_PROMPTS["chapter_summarizer"],
             "research_agent": prompts.SYSTEM_PROMPTS["research_agent"],
             # Specialized chapter-revision agents (multi-agent pipeline)
             "prose_flow_editor": prompts.SYSTEM_PROMPTS["prose_flow_editor"],
@@ -892,10 +947,25 @@ Format it as a properly structured outline with clear chapter sections and event
     # ------------------------------------------------------------------
     # Continuity checker
     # ------------------------------------------------------------------
-    def run_continuity_check_stream(self, characters: str, world_theme: str, synopsis: str, chapters_content: str):
-        """Run a streaming continuity check across the manuscript."""
-        prompt = f"""Please analyze the following manuscript for continuity issues.
+    def summarize_chapter(self, chapter_number: int, title: str, text: str) -> str:
+        """Summary + established facts of one chapter ("SUMMARY: ... FACTS: ...")."""
+        prompt = (
+            f"Chapter {chapter_number}: {title}\n\n=== CHAPTER TEXT ===\n{text}\n=== END OF CHAPTER ===\n\n"
+            "Write the SUMMARY and FACTS for this chapter in the required format."
+        )
+        return self.generate_content("chapter_summarizer", prompt)
 
+    def run_continuity_check_stream(
+        self, characters: str, world_theme: str, synopsis: str, chapters_content: str, scope_note: str = ""
+    ):
+        """Run a streaming continuity check across the manuscript.
+
+        scope_note: when the book is checked in parts, says which chapters this part covers
+        and may carry summaries of the other chapters.
+        """
+        note = f"\n=== SCOPE OF THIS CHECK ===\n{scope_note}\n" if scope_note else ""
+        prompt = f"""Please analyze the following manuscript for continuity issues.
+{note}
 === CHARACTERS ===
 {characters if characters else "No character profiles available."}
 

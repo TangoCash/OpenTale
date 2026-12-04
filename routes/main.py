@@ -17,6 +17,7 @@ from project import (
     validate_project_name,
 )
 from storage import get_chapters, get_settings, save_settings
+from streaming import get_job, job_response, list_jobs
 
 bp = Blueprint("main", __name__)
 
@@ -99,6 +100,30 @@ def create_project():
     os.makedirs(os.path.join(project_dir, "chapters"), exist_ok=True)
     set_current_project_name(name)
     return jsonify({"success": True, "project": name})
+
+
+@bp.route("/jobs", methods=["GET"])
+def jobs():
+    """Running and recently finished AI jobs (generations keep running when a tab closes)."""
+    return jsonify(list_jobs())
+
+
+@bp.route("/jobs/<job_id>/stream", methods=["GET"])
+def job_stream(job_id):
+    """Re-attach to a job's event stream (from event number ?from=N)."""
+    job = get_job(job_id)
+    if not job:
+        return jsonify({"error": "Job not found"}), 404
+    return job_response(job, request.args.get("from", 0, type=int))
+
+
+@bp.route("/jobs/<job_id>/cancel", methods=["POST"])
+def job_cancel(job_id):
+    job = get_job(job_id)
+    if not job:
+        return jsonify({"success": False, "error": "Job not found"}), 404
+    job.cancel_requested = True
+    return jsonify({"success": True})
 
 
 @bp.route("/save_setting", methods=["POST"])

@@ -1,32 +1,32 @@
 {% extends "base.html" %}
 {% from "includes/quill_editor.html" import quill_editor %}
 
-{% block title %}OpenTale - Character Creation{% endblock %}
+{% block title %}{{ t("OpenTale - Character Creation") }}{% endblock %}
 
 {% block content %}
 <div class="row">
     <div class="col-12 mb-4">
         <div class="card">
             <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
-                <h2 class="h4 mb-0">Character Creation</h2>
+                <h2 class="h4 mb-0">{{ t("Character Creation") }}</h2>
                 <div>
-                    <a href="/world" class="btn btn-light btn-sm">&laquo; Back to World</a>
-                    <a href="/outline" class="btn btn-light btn-sm">Next: Outline &raquo;</a>
+                    <a href="/world" class="btn btn-light btn-sm">&laquo; {{ t("Back to World") }}</a>
+                    <a href="/outline" class="btn btn-light btn-sm">{{ t("Next: Outline") }} &raquo;</a>
                 </div>
             </div>
             <div class="card-body">
                 {% if not world_theme %}
                 <div class="alert alert-warning">
-                    <strong>Warning:</strong> You need to create a world setting first. <a href="/world" class="alert-link">Go to World Creation</a>.
+                    <strong>{{ t("Warning") }}:</strong> {{ t("You need to create a world setting first.") }} <a href="/world" class="alert-link">{{ t("Go to World Creation") }}</a>.
                 </div>
                 {% else %}
                 <div class="mb-4">
-                    <h3 class="h5">World Setting Context:</h3>
+                    <h3 class="h5">{{ t("World Setting Context") }}:</h3>
                     <div class="card bg-light">
                         <div class="card-body">
                             <p class="mb-0">{{ world_theme[:200] }}{% if world_theme|length > 200 %}...{% endif %}</p>
                             <button class="btn btn-sm btn-outline-secondary mt-2" type="button" data-bs-toggle="collapse" data-bs-target="#fullWorldSetting">
-                                Show Full World Setting
+                                {{ t("Show Full World Setting") }}
                             </button>
                             <div class="collapse mt-2" id="fullWorldSetting">
                                 <div class="card card-body">
@@ -37,10 +37,10 @@
                     </div>
                 </div>
 
-                <p class="lead">Chat with the AI to develop your book's characters. Describe your ideas for characters, answer questions, and explore different personality types together.</p>
+                <p class="lead">{{ t("Chat with the AI to develop your book's characters. Describe your ideas for characters, answer questions, and explore different personality types together.") }}</p>
                 
                 <div class="mb-3">
-                    <label for="numCharacters" class="form-label">How many characters would you like to create?</label>
+                    <label for="numCharacters" class="form-label">{{ t("How many characters would you like to create?") }}</label>
                     <input type="number" class="form-control" id="numCharacters" name="num_characters" min="1" max="10" value="{{ num_characters }}">
                 </div>
                 {% endif %}
@@ -53,33 +53,33 @@
     <div class="col-12 mb-4" id="chatContainer">
         <div class="card">
             <div class="card-header bg-primary text-white">
-                <h3 class="h5 mb-0">Character Development Chat</h3>
+                <h3 class="h5 mb-0">{{ t("Character Development Chat") }}</h3>
             </div>
             <div class="card-body">
                 <div id="chatMessages" class="p-3 mb-3 border rounded" style="height: 400px; overflow-y: auto;">
                     <!-- Chat messages will appear here -->
                     {% if not characters %}
                     <div class="text-center p-3">
-                        <p>Tell me about the characters you'd like to create for your book. What kind of protagonists, antagonists, or supporting characters are you thinking of?</p>
+                        <p>{{ t("Tell me about the characters you'd like to create for your book. What kind of protagonists, antagonists, or supporting characters are you thinking of?") }}</p>
                     </div>
                     {% endif %}
                 </div>
                 
                 <div class="d-flex">
-                    <input type="text" id="userMessage" class="form-control me-2" placeholder="Type your ideas about characters you want to create...">
-                    <button id="sendMessageBtn" class="btn btn-primary">Send</button>
+                    <input type="text" id="userMessage" class="form-control me-2" placeholder="{{ t('Type your ideas about characters you want to create...') }}">
+                    <button id="sendMessageBtn" class="btn btn-primary">{{ t("Send") }}</button>
                 </div>
                 
                 <div class="mt-3">
-                    <button id="finalizeChatBtn" class="btn btn-success">Finalize Characters</button>
+                    <button id="finalizeChatBtn" class="btn btn-success">{{ t("Finalize Characters") }}</button>
                 </div>
                 
                 <div id="chatTypingIndicator" class="alert alert-info mt-3 d-none">
                     <div class="d-flex align-items-center">
                         <div class="spinner-border spinner-border-sm me-2" role="status">
-                            <span class="visually-hidden">Loading...</span>
+                            <span class="visually-hidden">{{ t("Loading...") }}</span>
                         </div>
-                        <div>AI is thinking...</div>
+                        <div>{{ t("AI is thinking...") }}</div>
                     </div>
                 </div>
             </div>
@@ -90,31 +90,31 @@
     <div class="col-12" id="charactersResultContainer" {% if not characters %}style="display: none;"{% endif %}>
         <div class="card">
             <div class="card-header bg-success text-white">
-                <h3 class="h5 mb-0">Your Characters</h3>
+                <h3 class="h5 mb-0">{{ t("Your Characters") }}</h3>
             </div>
             <div class="card-body">
                 <form id="saveCharactersForm" action="/save_characters" method="post">
                     <div class="mb-3">
-                        <label for="charactersContent" class="form-label">Edit your characters if needed:</label>
+                        <label for="charactersContent" class="form-label">{{ t("Edit your characters if needed") }}:</label>
                         {{ quill_editor('charactersEditor', 'characters', characters) }}
                     </div>
                     <div class="d-flex justify-content-between">
-                        <button type="submit" class="btn btn-success" id="saveCharactersBtn">Save Changes</button>
-                        <a href="/outline" class="btn btn-primary">Continue to Outline</a>
+                        <button type="submit" class="btn btn-success" id="saveCharactersBtn">{{ t("Save Changes") }}</button>
+                        <a href="/outline" class="btn btn-primary">{{ t("Continue to Outline") }}</a>
                     </div>
                 </form>
                 
                 <div id="savingIndicator" class="alert alert-info mt-3 d-none">
                     <div class="d-flex align-items-center">
                         <div class="spinner-border spinner-border-sm me-2" role="status">
-                            <span class="visually-hidden">Loading...</span>
+                            <span class="visually-hidden">{{ t("Loading...") }}</span>
                         </div>
-                        <div>Saving changes...</div>
+                        <div>{{ t("Saving changes...") }}</div>
                     </div>
                 </div>
                 
                 <div id="savedIndicator" class="alert alert-success mt-3 d-none">
-                    <div>Characters saved successfully!</div>
+                    <div>{{ t("Characters saved successfully!") }}</div>
                 </div>
             </div>
         </div>
@@ -337,7 +337,7 @@ $(document).ready(function() {
             console.error('Fetch error for final characters:', error);
             $('#chatTypingIndicator').addClass('d-none');
             $('#finalizeChatBtn').prop('disabled', false);
-            alert('Error finalizing characters. Please try again.');
+            alert(t('Error finalizing characters. Please try again.'));
         });
     });
     
@@ -398,7 +398,7 @@ $(document).ready(function() {
                 }, 3000);
             },
             error: function() {
-                alert('Error saving characters. Please try again.');
+                alert(t('Error saving characters. Please try again.'));
                 $('#savingIndicator').addClass('d-none');
                 $('#saveCharactersBtn').prop('disabled', false);
             }

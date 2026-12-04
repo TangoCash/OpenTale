@@ -8,12 +8,15 @@ project.py; model-output parsing in parsers.py.
 import os
 import sys
 
-from flask import Flask
+import openai
+from flask import Flask, jsonify
 
-from agents import PROMPT_DEBUGGING_DIR, check_openai_connection
+from agents import PROMPT_DEBUGGING_DIR, ContextTooLongError, check_openai_connection
 from config import debug_enabled, get_config
+from i18n import UI_LANGUAGES, t, translations, ui_language
 from project import get_current_project_name, list_projects, paths
 from routes import book, chapters, main, planning
+from streaming import error_message
 
 
 def create_app() -> Flask:
@@ -24,9 +27,26 @@ def create_app() -> Flask:
     for module in (main, planning, chapters, book):
         app.register_blueprint(module.bp)
 
+    @app.errorhandler(ContextTooLongError)
+    def context_too_long(exc):
+        return jsonify({"success": False, "error": error_message(exc)}), 400
+
+    @app.errorhandler(openai.APIError)
+    def model_error(exc):
+        return jsonify({"success": False, "error": error_message(exc)}), 502
+
     @app.context_processor
     def inject_project():
-        return {"current_project": get_current_project_name(), "projects": list_projects()}
+        lang = ui_language()
+        return {
+            "current_project": get_current_project_name(),
+            "projects": list_projects(),
+            "ui_lang": lang,
+            "ui_languages": UI_LANGUAGES,
+            "ui_strings": translations(lang),
+        }
+
+    app.jinja_env.globals["t"] = t
 
     with app.app_context():
         paths().ensure_dirs()

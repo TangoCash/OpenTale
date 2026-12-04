@@ -1,40 +1,40 @@
 {% extends "base.html" %}
 
-{% block title %}OpenTale - Configuration{% endblock %}
+{% block title %}{{ t("OpenTale - Configuration") }}{% endblock %}
 
 {% block content %}
 <div class="row">
     <div class="col-md-8 offset-md-2">
         <div class="card">
             <div class="card-header bg-primary text-white">
-                <h2 class="h4 mb-0">Configuration</h2>
+                <h2 class="h4 mb-0">{{ t("Configuration") }}</h2>
             </div>
             <div class="card-body">
                 <p class="text-muted mb-4">
-                    These settings are stored in <code>config.json</code> in the project root.
+                    {{ t("These settings are stored in") }} <code>{{ t("config.json") }}</code> {{ t("in the project root.") }}
                 </p>
 
                 {% set book_is_known = (not book_language) or book_language in languages %}
                 <div class="border rounded p-3 mb-4">
                     <label class="form-label fw-bold" for="bookLanguageSelect">
-                        Language of this book <span class="badge bg-secondary">{{ current_project }}</span>
+                        {{ t("Language of this book") }} <span class="badge bg-secondary">{{ current_project }}</span>
                     </label>
                     <div class="d-flex gap-2 align-items-start">
                         <select class="form-select form-select-sm language-select" id="bookLanguageSelect" data-custom="#bookLanguageCustom">
-                            <option value="" {% if not book_language %}selected{% endif %}>Use default language</option>
+                            <option value="" {% if not book_language %}selected{% endif %}>{{ t("Use default language") }}</option>
                             {% for name, info in languages.items() %}
                             <option value="{{ name }}" {% if book_language == name %}selected{% endif %}>{{ info.label }}</option>
                             {% endfor %}
-                            <option value="__other__" {% if not book_is_known %}selected{% endif %}>Other…</option>
+                            <option value="__other__" {% if not book_is_known %}selected{% endif %}>{{ t("Other") }}…</option>
                         </select>
                         <input type="text" class="form-control form-control-sm {% if book_is_known %}d-none{% endif %}"
-                               id="bookLanguageCustom" placeholder="Language name, e.g. Polish"
+                               id="bookLanguageCustom" placeholder="{{ t('Language name, e.g. Polish') }}"
                                value="{% if not book_is_known %}{{ book_language }}{% endif %}">
-                        <button type="button" class="btn btn-sm btn-outline-primary text-nowrap" id="saveBookLanguageBtn">Save</button>
+                        <button type="button" class="btn btn-sm btn-outline-primary text-nowrap" id="saveBookLanguageBtn">{{ t("Save") }}</button>
                     </div>
                     <div class="form-text text-muted">
-                        The AI writes this book in this language. Stored in the book's own <code>settings.json</code>,
-                        so each book can have a different language.
+                        {{ t("The AI writes this book in this language. Stored in the book's own") }} <code>{{ t("settings.json") }}</code>,
+                        {{ t("so each book can have a different language.") }}
                     </div>
                     <div id="bookLanguageResult" class="small mt-1"></div>
                 </div>
@@ -43,21 +43,21 @@
                     <table class="table table-striped">
                         <thead>
                             <tr>
-                                <th scope="col" style="width: 25%;">Parameter</th>
-                                <th scope="col">Value</th>
+                                <th scope="col" style="width: 25%;">{{ t("Parameter") }}</th>
+                                <th scope="col">{{ t("Value") }}</th>
                             </tr>
                         </thead>
                         <tbody>
                             <!-- Base URL first, with inline Test Connection -->
                             <tr>
-                                <td><strong>Base URL</strong></td>
+                                <td><strong>{{ t("Base URL") }}</strong></td>
                                 <td>
                                     <div class="input-group input-group-sm">
                                         <input type="text" class="form-control" name="base_url"
-                                               value="{{ raw_settings.base_url }}" placeholder="http://127.0.0.1:1234/v1"
+                                               value="{{ raw_settings.base_url }}" placeholder="{{ t('http://127.0.0.1:1234/v1') }}"
                                                id="baseUrlInput">
                                         <button type="button" class="btn btn-outline-primary" id="testConnectionBtn">
-                                            <i class="bi bi-wifi"></i> Test
+                                            <i class="bi bi-wifi"></i> {{ t("Test") }}
                                         </button>
                                     </div>
                                     <div id="connectionResult" class="mt-2" style="display: none;"></div>
@@ -65,13 +65,13 @@
                             </tr>
                             <!-- Model select, populated from API -->
                             <tr>
-                                <td><strong>Model</strong></td>
+                                <td><strong>{{ t("Model") }}</strong></td>
                                 <td>
                                     <div class="input-group input-group-sm">
                                         <select class="form-select" name="model" id="modelSelect">
                                             <option value="{{ raw_settings.model }}">{{ raw_settings.model }}</option>
                                         </select>
-                                        <button type="button" class="btn btn-outline-secondary" id="refreshModelsBtn" title="Refresh model list from API">
+                                        <button type="button" class="btn btn-outline-secondary" id="refreshModelsBtn" title="{{ t('Refresh model list from API') }}">
                                             <i class="bi bi-arrow-clockwise"></i>
                                         </button>
                                     </div>
@@ -79,47 +79,57 @@
                             </tr>
                             <!-- API Key -->
                             <tr>
-                                <td><strong>API Key</strong></td>
+                                <td><strong>{{ t("API Key") }}</strong></td>
                                 <td>
                                     <input type="password" class="form-control form-control-sm" name="api_key"
-                                           value="{{ raw_settings.api_key }}" placeholder="sk-or-v1-...">
+                                           value="{{ raw_settings.api_key }}" placeholder="{{ t('sk-or-v1-...') }}">
                                     <div class="form-check mt-1">
                                         <input class="form-check-input" type="checkbox" id="showApiKey">
-                                        <label class="form-check-label small" for="showApiKey">Show API key</label>
+                                        <label class="form-check-label small" for="showApiKey">{{ t("Show API key") }}</label>
                                     </div>
                                 </td>
                             </tr>
                             <!-- Temperature -->
                             <tr>
-                                <td><strong>Temperature</strong></td>
+                                <td><strong>{{ t("Temperature") }}</strong></td>
                                 <td>
                                     <input type="number" class="form-control form-control-sm" name="temperature"
                                            value="{{ raw_settings.temperature }}" step="0.1" min="0" max="2">
                                 </td>
                             </tr>
                             <tr>
-                                <td><strong>Top P</strong></td>
+                                <td><strong>{{ t("Top P") }}</strong></td>
                                 <td>
                                     <input type="number" class="form-control form-control-sm" name="top_p"
                                            value="{{ raw_settings.top_p }}" step="0.05" min="0" max="1">
                                 </td>
                             </tr>
                             <tr>
-                                <td><strong>Max Tokens</strong></td>
+                                <td><strong>{{ t("Max Tokens") }}</strong></td>
                                 <td>
                                     <input type="number" class="form-control form-control-sm" name="max_tokens"
                                            value="{{ raw_settings.max_tokens }}" step="100" min="1000">
                                 </td>
                             </tr>
                             <tr>
-                                <td><strong>Seed</strong></td>
+                                <td><strong>{{ t("Seed") }}</strong></td>
                                 <td>
                                     <input type="number" class="form-control form-control-sm" name="seed"
                                            value="{{ raw_settings.seed }}">
                                 </td>
                             </tr>
                             <tr>
-                                <td><strong>Timeout</strong></td>
+                                <td><strong>{{ t("Context size") }}</strong></td>
+                                <td>
+                                    <input type="number" class="form-control form-control-sm" name="context_size"
+                                           value="{{ raw_settings.get('context_size', 32768) }}" step="1024" min="0">
+                                    <div class="form-text text-muted">
+                                        {{ t("Tokens the model can read at once — set it to the context length the model is loaded with (LM Studio: model settings → Context Length). Long inputs such as the continuity check are split to fit. Keep") }} <em>{{ t("Max Tokens") }}</em> {{ t("well below this value. 0 = no limit.") }}
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td><strong>{{ t("Timeout") }}</strong></td>
                                 <td>
                                     <input type="number" class="form-control form-control-sm" name="timeout"
                                            value="{{ raw_settings.timeout }}" step="100" min="100">
@@ -128,59 +138,80 @@
                             {% set default_lang = raw_settings.get('language') or 'English' %}
                             {% set default_is_known = default_lang in languages %}
                             <tr>
-                                <td><strong>Default language</strong></td>
+                                <td><strong>{{ t("Default language") }}</strong></td>
                                 <td>
                                     <select class="form-select form-select-sm language-select" name="language" data-custom="#defaultLanguageCustom">
                                         {% for name, info in languages.items() %}
                                         <option value="{{ name }}" {% if default_is_known and default_lang == name %}selected{% endif %}>{{ info.label }}</option>
                                         {% endfor %}
-                                        <option value="__other__" {% if not default_is_known %}selected{% endif %}>Other…</option>
+                                        <option value="__other__" {% if not default_is_known %}selected{% endif %}>{{ t("Other") }}…</option>
                                     </select>
                                     <input type="text" class="form-control form-control-sm mt-1 {% if default_is_known %}d-none{% endif %}"
-                                           id="defaultLanguageCustom" name="language_custom" placeholder="Language name, e.g. Polish"
+                                           id="defaultLanguageCustom" name="language_custom" placeholder="{{ t('Language name, e.g. Polish') }}"
                                            value="{% if not default_is_known %}{{ default_lang }}{% endif %}">
-                                    <div class="form-text text-muted">Used for books that have no language of their own (set it above).</div>
+                                    <div class="form-text text-muted">{{ t("Used for books that have no language of their own (set it above).") }}</div>
                                 </td>
                             </tr>
                             <tr>
-                                <td><strong>Debug</strong></td>
+                                <td><strong>{{ t("Interface language") }}</strong></td>
+                                <td>
+                                    <select class="form-select form-select-sm" name="ui_language">
+                                        {% for code, label in ui_languages.items() %}
+                                        <option value="{{ code }}" {% if ui_lang == code %}selected{% endif %}>{{ label }}</option>
+                                        {% endfor %}
+                                    </select>
+                                    <div class="form-text text-muted">{{ t("Language of the menus and buttons. The language of a book is set above.") }}</div>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td><strong>{{ t("Story notes") }}</strong></td>
+                                <td>
+                                    <select class="form-select form-select-sm" name="story_notes_enabled">
+                                        <option value="true" {% if raw_settings.get('story_notes_enabled', True) %}selected{% endif %}>{{ t("True") }}</option>
+                                        <option value="false" {% if not raw_settings.get('story_notes_enabled', True) %}selected{% endif %}>{{ t("False") }}</option>
+                                    </select>
+                                    <div class="form-text text-muted">{{ t("Summarise written chapters (Story Bible) and give the writer, the review and the continuity check the story so far. Costs one extra AI request per changed chapter.") }}</div>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td><strong>{{ t("Debug") }}</strong></td>
                                 <td>
                                     <select class="form-select form-select-sm" name="debug">
-                                        <option value="false" {% if not raw_settings.debug %}selected{% endif %}>False</option>
-                                        <option value="true" {% if raw_settings.debug %}selected{% endif %}>True</option>
+                                        <option value="false" {% if not raw_settings.debug %}selected{% endif %}>{{ t("False") }}</option>
+                                        <option value="true" {% if raw_settings.debug %}selected{% endif %}>{{ t("True") }}</option>
                                     </select>
                                 </td>
                             </tr>
                         </tbody>
                     </table>
 
-                    <h5 class="mt-4 mb-3">Research Agent (SearXNG)</h5>
+                    <h5 class="mt-4 mb-3">{{ t("Research Agent (SearXNG)") }}</h5>
                     <table class="table table-striped">
                         <tbody>
                             <tr>
-                                <td style="width: 25%;"><strong>Enable Research Agent</strong></td>
+                                <td style="width: 25%;"><strong>{{ t("Enable Research Agent") }}</strong></td>
                                 <td>
                                     <select class="form-select form-select-sm" name="research_agent_enabled">
-                                        <option value="false" {% if not raw_settings.get('research_agent_enabled') %}selected{% endif %}>False</option>
-                                        <option value="true" {% if raw_settings.get('research_agent_enabled') %}selected{% endif %}>True</option>
+                                        <option value="false" {% if not raw_settings.get('research_agent_enabled') %}selected{% endif %}>{{ t("False") }}</option>
+                                        <option value="true" {% if raw_settings.get('research_agent_enabled') %}selected{% endif %}>{{ t("True") }}</option>
                                     </select>
-                                    <div class="form-text text-muted">When enabled, background research is automatically fetched via SearXNG and injected into the chapter generation prompt, enriching the output with historical context, key facts, quotes, and sensory details.</div>
+                                    <div class="form-text text-muted">{{ t("When enabled, background research is automatically fetched via SearXNG and injected into the chapter generation prompt, enriching the output with historical context, key facts, quotes, and sensory details.") }}</div>
                                 </td>
                             </tr>
                             <tr>
-                                <td><strong>SearXNG Host</strong></td>
+                                <td><strong>{{ t("SearXNG Host") }}</strong></td>
                                 <td>
                                     <input type="text" class="form-control form-control-sm" name="searxng_host"
                                            value="{{ raw_settings.get('searxng_host', '') }}"
-                                           placeholder="https://searx.example.org">
-                                    <div class="form-text text-muted">The base URL of your SearXNG instance (e.g. <code>https://searx.example.org</code>). Must be reachable from this server.</div>
+                                           placeholder="{{ t('https://searx.example.org') }}">
+                                    <div class="form-text text-muted">{{ t("The base URL of your SearXNG instance (e.g.") }} <code>{{ t("https://searx.example.org") }}</code>). {{ t("Must be reachable from this server.") }}</div>
                                 </td>
                             </tr>
                         </tbody>
                     </table>
 
                     <button type="submit" class="btn btn-primary">
-                        <i class="bi bi-save"></i> Save Configuration
+                        <i class="bi bi-save"></i> {{ t("Save Configuration") }}
                     </button>
                 </form>
 
@@ -318,9 +349,9 @@
         const data = {};
         formData.forEach((value, key) => {
             if (key === 'language_custom') return;
-            if (['temperature', 'top_p', 'max_tokens', 'seed', 'timeout'].includes(key)) {
+            if (['temperature', 'top_p', 'max_tokens', 'seed', 'timeout', 'context_size'].includes(key)) {
                 data[key] = parseFloat(value);
-            } else if (key === 'debug' || key === 'research_agent_enabled') {
+            } else if (['debug', 'research_agent_enabled', 'story_notes_enabled'].includes(key)) {
                 data[key] = value === 'true';
             } else {
                 data[key] = value;
@@ -380,7 +411,7 @@
         let value = select.value;
         if (value === '__other__') {
             value = document.getElementById('bookLanguageCustom').value.trim();
-            if (!value) { alert('Please enter a language name.'); return; }
+            if (!value) { alert(t('Please enter a language name.')); return; }
         }
         const result = document.getElementById('bookLanguageResult');
         fetch('/save_setting', {

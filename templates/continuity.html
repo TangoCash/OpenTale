@@ -1,42 +1,40 @@
 {% extends "base.html" %}
 
-{% block title %}OpenTale - Continuity Check{% endblock %}
+{% block title %}{{ t("OpenTale - Continuity Check") }}{% endblock %}
 
 {% block content %}
 <div class="row">
     <div class="col-12 mb-4">
         <div class="card">
             <div class="card-header bg-danger text-white d-flex justify-content-between align-items-center">
-                <h2 class="h4 mb-0">📋 Manuscript Continuity Check</h2>
+                <h2 class="h4 mb-0">📋 {{ t("Manuscript Continuity Check") }}</h2>
                 <div>
                     {% if chapters %}
-                    <a href="/chapter/1" class="btn btn-light btn-sm">Go to Chapters &raquo;</a>
+                    <a href="/chapter/1" class="btn btn-light btn-sm">{{ t("Go to Chapters") }} &raquo;</a>
                     {% endif %}
                 </div>
             </div>
             <div class="card-body">
-                <p class="text-muted mb-3">Run a comprehensive check across all chapters for:
-                    character name/description consistency, timeline issues, plot contradictions,
-                    setting inconsistencies, and factual errors.</p>
+                <p class="text-muted mb-3">{{ t("Run a comprehensive check across all chapters for: character name/description consistency, timeline issues, plot contradictions, setting inconsistencies, and factual errors.") }}</p>
 
                 <button type="button" class="btn btn-danger btn-lg w-100 mb-3" id="continuityCheckBtn">
-                    <span id="continuityBtnText">🔍 Run Continuity Check</span>
+                    <span id="continuityBtnText">🔍 {{ t("Run Continuity Check") }}</span>
                     <span id="continuityBtnSpinner" class="spinner-border spinner-border-sm d-none" role="status"></span>
                 </button>
 
                 <div id="continuityResultContainer" class="d-none">
                     <div class="d-flex justify-content-between align-items-center mb-2">
-                        <h5 class="h6 mb-0">Continuity Report</h5>
+                        <h5 class="h6 mb-0">{{ t("Continuity Report") }}</h5>
                         <div>
-                            <button type="button" class="btn btn-success btn-sm me-1" id="fixContinuityBtn" title="AI-fix all found issues">
-                                <span id="fixBtnText">🛠️ Fix Issues</span>
+                            <button type="button" class="btn btn-success btn-sm me-1" id="fixContinuityBtn" title="{{ t('AI-fix all found issues') }}">
+                                <span id="fixBtnText">🛠️ {{ t("Fix Issues") }}</span>
                                 <span id="fixBtnSpinner" class="spinner-border spinner-border-sm d-none" role="status"></span>
                             </button>
-                            <button type="button" class="btn btn-danger btn-sm me-1" id="recheckContinuityBtn" title="Re-check after fixes">
-                                <span id="recheckBtnText">🔄 Re-Check</span>
+                            <button type="button" class="btn btn-danger btn-sm me-1" id="recheckContinuityBtn" title="{{ t('Re-check after fixes') }}">
+                                <span id="recheckBtnText">🔄 {{ t("Re-Check") }}</span>
                                 <span id="recheckBtnSpinner" class="spinner-border spinner-border-sm d-none" role="status"></span>
                             </button>
-                            <button type="button" class="btn btn-outline-secondary btn-sm" id="clearContinuityBtn">Clear</button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" id="clearContinuityBtn">{{ t("Clear") }}</button>
                         </div>
                     </div>
                     <div id="continuityResultContent" class="continuity-report border rounded p-2">
@@ -44,17 +42,17 @@
 
                     <div id="fixResultContainer" class="mt-3 d-none">
                         <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
-                            <h5 class="h6 mb-0 text-success">🔧 AI Fix Suggestions</h5>
+                            <h5 class="h6 mb-0 text-success">🔧 {{ t("AI Fix Suggestions") }}</h5>
                             <div class="d-flex align-items-center gap-2">
                                 <div class="form-check mb-0 me-2">
                                     <input class="form-check-input" type="checkbox" id="selectAllFixes">
-                                    <label class="form-check-label small" for="selectAllFixes">Select all</label>
+                                    <label class="form-check-label small" for="selectAllFixes">{{ t("Select all") }}</label>
                                 </div>
-                                <button type="button" class="btn btn-success btn-sm" id="applyFixesBtn" title="Apply the selected fixes to the chapter files">
-                                    <span id="applyBtnText">💾 Apply selected (<span id="selectedFixCount">0</span>)</span>
+                                <button type="button" class="btn btn-success btn-sm" id="applyFixesBtn" title="{{ t('Apply the selected fixes to the chapter files') }}">
+                                    <span id="applyBtnText">💾 {{ t("Apply selected (") }}<span id="selectedFixCount">0</span>)</span>
                                     <span id="applyBtnSpinner" class="spinner-border spinner-border-sm d-none" role="status"></span>
                                 </button>
-                                <button type="button" class="btn btn-outline-secondary btn-sm" id="clearFixBtn">Clear Fixes</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm" id="clearFixBtn">{{ t("Clear Fixes") }}</button>
                             </div>
                         </div>
                         <div id="fixProgress" class="small text-muted mb-2"></div>
@@ -78,7 +76,7 @@ $(document).ready(function() {
         $('#continuityBtnText').addClass('d-none');
         $('#continuityBtnSpinner').removeClass('d-none');
         $('#continuityResultContainer').removeClass('d-none');
-        $('#continuityResultContent').html('<em>Running continuity check across all chapters... This may take a minute.</em>');
+        $('#continuityResultContent').html('<em>Running continuity check across all chapters... This may take a minute.</em><div class="small text-muted d-none" data-stream-stage></div>');
 
         let fullContent = '';
 
@@ -140,13 +138,13 @@ $(document).ready(function() {
 
     // ---------------------------------------------------------------- fix suggestions
     const STATUS_BADGES = {
-        ready: ['bg-success', 'Ready'],
-        unchanged: ['bg-secondary', 'No change'],
-        not_found: ['bg-warning text-dark', 'Needs your edit'],
-        unable: ['bg-secondary', 'AI could not fix'],
-        error: ['bg-danger', 'Error'],
-        applied: ['bg-primary', 'Applied'],
-        failed: ['bg-danger', 'Not applied'],
+        ready: ['bg-success', t('Ready')],
+        unchanged: ['bg-secondary', t('No change')],
+        not_found: ['bg-warning text-dark', t('Needs your edit')],
+        unable: ['bg-secondary', t('AI could not fix')],
+        error: ['bg-danger', t('Error')],
+        applied: ['bg-primary', t('Applied')],
+        failed: ['bg-danger', t('Not applied')],
     };
     const SEVERITY_CLASS = { HIGH: 'bg-danger', MEDIUM: 'bg-warning text-dark', LOW: 'bg-info text-dark' };
 
@@ -169,12 +167,12 @@ $(document).ready(function() {
             counts[st] = (counts[st] || 0) + 1;
         });
         const parts = [];
-        if (counts.ready) parts.push(counts.ready + ' ready');
-        if (counts.not_found) parts.push(counts.not_found + ' need your edit');
-        if (counts.unable) parts.push(counts.unable + ' not fixable by the AI');
-        if (counts.error) parts.push(counts.error + ' failed');
-        if (counts.applied) parts.push(counts.applied + ' applied');
-        if (counts.failed) parts.push(counts.failed + ' not applied');
+        if (counts.ready) parts.push(counts.ready + ' ' + t('ready'));
+        if (counts.not_found) parts.push(counts.not_found + ' ' + t('need your edit'));
+        if (counts.unable) parts.push(counts.unable + ' ' + t('not fixable by the AI'));
+        if (counts.error) parts.push(counts.error + ' ' + t('failed'));
+        if (counts.applied) parts.push(counts.applied + ' ' + t('applied'));
+        if (counts.failed) parts.push(counts.failed + ' ' + t('not applied'));
         $('#fixSummary').text(parts.join(' · '));
     }
 
@@ -185,34 +183,46 @@ $(document).ready(function() {
             .prop('checked', fix.status === 'ready');
         header.append(checkbox);
         header.append($('<strong class="small"></strong>').text('#' + fix.id));
-        if (fix.category) header.append($('<span class="badge bg-light text-dark border"></span>').text(fix.category));
+        if (fix.category) header.append($('<span class="badge bg-body-secondary text-body border"></span>').text(fix.category));
         if (fix.severity) header.append($('<span class="badge"></span>').addClass(SEVERITY_CLASS[fix.severity] || 'bg-secondary').text(fix.severity));
         const chapterInput = $('<input type="number" min="1" class="form-control form-control-sm fix-chapter" style="width:5.5rem" title="Chapter">')
             .val(fix.chapter || '');
-        header.append($('<span class="small text-muted ms-auto">Chapter</span>'), chapterInput);
+        header.append($('<span class="small text-muted ms-auto"></span>').text(t('Chapter')), chapterInput);
         header.append($('<span class="badge fix-status"></span>'));
 
         const body = $('<div class="card-body py-2"></div>');
         if (fix.issue) body.append($('<div class="small mb-1"></div>').text(fix.issue));
-        if (fix.recommendation) body.append($('<div class="small text-muted mb-1"></div>').text('Recommendation: ' + fix.recommendation));
+        if (fix.recommendation) body.append($('<div class="small text-muted mb-1"></div>').text(t('Recommendation:') + ' ' + fix.recommendation));
         body.append($('<div class="small text-warning-emphasis fix-reason mb-1 d-none"></div>'));
         const row = $('<div class="row g-2"></div>');
         const oldCol = $('<div class="col-md-6"></div>')
-            .append('<label class="form-label small mb-0 text-danger">Old Text (must match the chapter)</label>')
+            .append($('<label class="form-label small mb-0 text-danger"></label>').text(t('Old Text (must match the chapter)')))
             .append($('<textarea class="form-control form-control-sm fix-old" rows="4"></textarea>').val(fix.old || ''));
         const newCol = $('<div class="col-md-6"></div>')
-            .append('<label class="form-label small mb-0 text-success">Corrected Text</label>')
+            .append($('<label class="form-label small mb-0 text-success"></label>').text(t('Corrected Text')))
             .append($('<textarea class="form-control form-control-sm fix-new" rows="4"></textarea>').val(fix.new || ''));
         row.append(oldCol, newCol);
         body.append(row);
+        // What the fix changes, word by word
+        const diff = $('<div class="fix-diff small border rounded p-2 mt-2"></div>');
+        const diffToggle = $('<a href="#" class="small"></a>').text(t('Hide changes'));
+        const updateDiff = () => diff.html(wordDiffHtml(card.find('.fix-old').val(), card.find('.fix-new').val()));
+        diffToggle.on('click', function(e) {
+            e.preventDefault();
+            diff.toggleClass('d-none');
+            diffToggle.text(diff.hasClass('d-none') ? t('Show changes') : t('Hide changes'));
+        });
+        body.append($('<div class="mt-1"></div>').append(diffToggle), diff);
         card.append(header, body);
+        updateDiff();
 
         setCardStatus(card, fix.status, fix.reason);
         // Editing a suggestion selects it, so a hand-corrected fix can be applied too.
+        card.find('textarea').on('input', updateDiff);
         card.find('textarea, .fix-chapter').on('input', function() {
             card.find('.fix-select').prop('checked', true);
             if (['not_found', 'failed', 'unable', 'error'].includes(card.attr('data-status'))) {
-                setCardStatus(card, 'ready', 'Edited by you.');
+                setCardStatus(card, 'ready', t('Edited by you.'));
             }
             updateSelectedCount();
         });
@@ -230,7 +240,7 @@ $(document).ready(function() {
     $('#fixContinuityBtn').click(function() {
         const reportText = $('#continuityResultContent').text().trim();
         if (!reportText || reportText.indexOf('Running') === 0) {
-            alert('Please run a continuity check first to generate a report.');
+            alert(t('Please run a continuity check first to generate a report.'));
             return;
         }
         const btn = $(this);
@@ -241,7 +251,7 @@ $(document).ready(function() {
         $('#applyResultAlert').addClass('d-none');
         $('#fixCards').empty();
         $('#fixSummary').text('');
-        $('#fixProgress').text('Reading the report…');
+        $('#fixProgress').text(t('Reading the report…'));
 
         let buffer = '';
         const finish = () => {
@@ -249,7 +259,7 @@ $(document).ready(function() {
             $('#fixBtnText').removeClass('d-none');
             $('#fixBtnSpinner').addClass('d-none');
             const n = $('#fixCards .fix-card').length;
-            $('#fixProgress').text(n ? 'Done. Review the suggestions, edit them if needed, then apply the ones you want.' : 'No fixes were produced.');
+            $('#fixProgress').text(n ? t('Done. Review the suggestions, edit them if needed, then apply the ones you want.') : t('No fixes were produced.'));
             updateSelectedCount();
         };
 
@@ -264,10 +274,10 @@ $(document).ready(function() {
             function handle(data) {
                 if (handleStreamNotice(data)) return;
                 if (data.issues_total !== undefined) {
-                    $('#fixProgress').text(data.issues_total + ' issue(s) found in the report.');
+                    $('#fixProgress').text(data.issues_total + ' ' + t('issue(s) found in the report.'));
                 } else if (data.progress) {
                     const p = data.progress;
-                    $('#fixProgress').text('Fixing issue ' + p.index + ' of ' + p.total + (p.category ? ' (' + p.category + ')' : '') + '…');
+                    $('#fixProgress').text(t('Fixing issue') + ' ' + p.index + ' ' + t('of') + ' ' + p.total + (p.category ? ' (' + p.category + ')' : '') + '…');
                 } else if (data.fix) {
                     renderFixCard(data.fix);
                 }
@@ -316,7 +326,7 @@ $(document).ready(function() {
             return $(this).find('.fix-select').is(':checked');
         });
         if (!cards.length) {
-            alert('Select at least one fix to apply.');
+            alert(t('Select at least one fix to apply.'));
             return;
         }
         const fixes = cards.map(function() {
@@ -343,13 +353,13 @@ $(document).ready(function() {
         .then(data => {
             const alertBox = $('#applyResultAlert').removeClass('d-none').empty();
             if (!data.success) {
-                alertBox.append($('<div class="alert alert-danger"></div>').text(data.error || 'Applying fixes failed.'));
+                alertBox.append($('<div class="alert alert-danger"></div>').text(data.error || t('Applying fixes failed.')));
                 return;
             }
             (data.results || []).forEach(r => {
                 const card = cards.eq(r.index);
                 if (r.applied) {
-                    setCardStatus(card, 'applied', 'Applied to chapter ' + r.chapter + '.');
+                    setCardStatus(card, 'applied', t('Applied to chapter') + ' ' + r.chapter + '.');
                     card.find('.fix-select').prop('checked', false);
                     card.find('textarea, .fix-chapter').prop('disabled', true);
                     card.find('.fix-select').prop('disabled', true);
@@ -360,8 +370,8 @@ $(document).ready(function() {
             const failed = (data.results || []).filter(r => !r.applied).length;
             const box = $('<div class="alert alert-dismissible fade show" role="alert"></div>')
                 .addClass(failed ? 'alert-warning' : 'alert-success')
-                .append($('<strong></strong>').text(data.applied_count + ' fix' + (data.applied_count !== 1 ? 'es' : '') + ' applied.'));
-            if (failed) box.append(document.createTextNode(' ' + failed + ' could not be applied: edit their Old Text to match the chapter and apply again.'));
+                .append($('<strong></strong>').text(t('Fixes applied:') + ' ' + data.applied_count));
+            if (failed) box.append(document.createTextNode(' ' + t('Not applied:') + ' ' + failed + '. ' + t('Edit their Old Text to match the chapter and apply again.')));
             box.append('<button type="button" class="btn-close" data-bs-dismiss="alert"></button>');
             alertBox.append(box);
             updateSelectedCount();

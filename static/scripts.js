@@ -2,6 +2,11 @@
  * OpenTale - Common JS functions
  */
 
+/** Translate a UI string (window.I18N is set by base.html for the chosen interface language). */
+function t(text) {
+    return (window.I18N && window.I18N[text]) || text;
+}
+
 // Check if document is ready
 document.addEventListener('DOMContentLoaded', function() {
     // Enable Bootstrap tooltips
@@ -101,16 +106,16 @@ function showNotification(message, type = 'info') {
  */
 async function copyToClipboard(text) {
     if (!navigator.clipboard) {
-        showNotification('Clipboard API not available', 'error');
+        showNotification(t('Clipboard API not available'), 'error');
         return false;
     }
     try {
         await navigator.clipboard.writeText(text);
-        showNotification('Copied to clipboard!', 'success');
+        showNotification(t('Copied to clipboard!'), 'success');
         return true;
     } catch (err) {
         console.error('Failed to copy text: ', err);
-        showNotification('Failed to copy to clipboard', 'error');
+        showNotification(t('Failed to copy to clipboard'), 'error');
         return false;
     }
 }
@@ -401,7 +406,51 @@ function showStreamWarning(message) {
 
 /** Handle the error/warning parts of one parsed stream event. Returns true if it was an error. */
 function handleStreamNotice(data) {
+    if (data && data.job_id && window.registerOwnJob) window.registerOwnJob(data.job_id);
     if (data && data.warning) showStreamWarning(data.warning);
+    // Progress of preparation steps (e.g. summarising earlier chapters); pages show it in
+    // any element with data-stream-stage. Returns false so pages can handle stages too.
+    if (data && data.stage && data.label) {
+        const step = data.total ? ` (${data.index}/${data.total})` : '';
+        document.querySelectorAll('[data-stream-stage]').forEach(el => {
+            el.textContent = data.label + step;
+            el.classList.remove('d-none');
+        });
+    }
     if (data && data.error) { showStreamError(data.error); return true; }
     return false;
+}
+
+// Word-level diff of two texts as HTML: removed words in <del>, added words in <ins>.
+// Used by the continuity fix cards. Falls back to "everything changed" for very long texts.
+function wordDiffHtml(oldText, newText) {
+    const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const a = (oldText || '').split(/(\s+)/).filter(Boolean);
+    const b = (newText || '').split(/(\s+)/).filter(Boolean);
+    if (a.length * b.length > 4000000) {
+        return '<del>' + esc(oldText) + '</del> <ins>' + esc(newText) + '</ins>';
+    }
+    // Longest common subsequence table, filled from the end
+    const n = a.length, m = b.length;
+    const lcs = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+    for (let i = n - 1; i >= 0; i--) {
+        for (let j = m - 1; j >= 0; j--) {
+            lcs[i][j] = a[i] === b[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
+        }
+    }
+    const out = [];
+    const push = (type, text) => {
+        const last = out[out.length - 1];
+        if (last && last.type === type) last.text += text; else out.push({ type, text });
+    };
+    let i = 0, j = 0;
+    while (i < n && j < m) {
+        if (a[i] === b[j]) { push('same', a[i]); i++; j++; }
+        else if (lcs[i + 1][j] >= lcs[i][j + 1]) { push('del', a[i]); i++; }
+        else { push('ins', b[j]); j++; }
+    }
+    while (i < n) push('del', a[i++]);
+    while (j < m) push('ins', b[j++]);
+    return out.map(p => p.type === 'same' ? esc(p.text)
+        : `<${p.type}>${esc(p.text)}</${p.type}>`).join('');
 }

@@ -1,64 +1,64 @@
 {% extends "base.html" %}
 
-{% block title %}AI Book Writer - Home{% endblock %}
+{% block title %}{{ t("AI Book Writer - Home") }}{% endblock %}
 
 {% block content %}
 <div class="row">
     <div class="col-md-8 offset-md-2">
         <div class="card">
             <div class="card-header bg-primary text-white">
-                <h2 class="h4 mb-0">Welcome to OpenTale</h2>
+                <h2 class="h4 mb-0">{{ t("Welcome to OpenTale") }}</h2>
             </div>
             <div class="card-body">
-                <h3 class="h5 mb-3">Write Your Book with AI Assistance</h3>
+                <h3 class="h5 mb-3">{{ t("Write Your Book with AI Assistance") }}</h3>
                 
-                <p>This tool guides you through the process of writing a book with AI help. Follow these steps:</p>
+                <p>{{ t("This tool guides you through the process of writing a book with AI help. Follow these steps") }}:</p>
                 
                 <ol class="list-group list-group-numbered mb-4">
                     <li class="list-group-item d-flex justify-content-between align-items-start">
                         <div class="ms-2 me-auto">
-                            <div class="fw-bold">Create Story Synopsis</div>
-                            Start with a synopsis to guide your story
+                            <div class="fw-bold">{{ t("Create Story Synopsis") }}</div>
+                            {{ t("Start with a synopsis to guide your story") }}
                         </div>
-                        <a href="/synopsis" class="btn btn-sm btn-outline-primary">Start</a>
+                        <a href="/synopsis" class="btn btn-sm btn-outline-primary">{{ t("Start") }}</a>
                     </li>
                     <li class="list-group-item d-flex justify-content-between align-items-start">
                         <div class="ms-2 me-auto">
-                            <div class="fw-bold">Create World Setting</div>
-                            Define the setting, time period, and environment for your story
+                            <div class="fw-bold">{{ t("Create World Setting") }}</div>
+                            {{ t("Define the setting, time period, and environment for your story") }}
                         </div>
-                        <a href="/world" class="btn btn-sm btn-outline-primary">Start</a>
+                        <a href="/world" class="btn btn-sm btn-outline-primary">{{ t("Start") }}</a>
                     </li>
                     <li class="list-group-item d-flex justify-content-between align-items-start">
                         <div class="ms-2 me-auto">
-                            <div class="fw-bold">Develop Characters</div>
-                            Create the characters that will populate your story world
+                            <div class="fw-bold">{{ t("Develop Characters") }}</div>
+                            {{ t("Create the characters that will populate your story world") }}
                         </div>
-                        <a href="/characters" class="btn btn-sm btn-outline-primary">Start</a>
+                        <a href="/characters" class="btn btn-sm btn-outline-primary">{{ t("Start") }}</a>
                     </li>
                     <li class="list-group-item d-flex justify-content-between align-items-start">
                         <div class="ms-2 me-auto">
-                            <div class="fw-bold">Generate Book Outline</div>
-                            Create a chapter-by-chapter outline of your story
+                            <div class="fw-bold">{{ t("Generate Book Outline") }}</div>
+                            {{ t("Create a chapter-by-chapter outline of your story") }}
                         </div>
-                        <a href="/outline" class="btn btn-sm btn-outline-primary">Start</a>
+                        <a href="/outline" class="btn btn-sm btn-outline-primary">{{ t("Start") }}</a>
                     </li>
                     <li class="list-group-item d-flex justify-content-between align-items-start">
                         <div class="ms-2 me-auto">
-                            <div class="fw-bold">Write Action Beats and Chapters</div>
-                            Generate and edit each chapter of your book
+                            <div class="fw-bold">{{ t("Write Action Beats and Chapters") }}</div>
+                            {{ t("Generate and edit each chapter of your book") }}
                         </div>
-                        <a href="/chapters" class="btn btn-sm btn-outline-primary">Start</a>
+                        <a href="/chapters" class="btn btn-sm btn-outline-primary">{{ t("Start") }}</a>
                     </li>
                 </ol>
                 
                 <div class="alert alert-info">
-                    <h4 class="h6">About This Tool</h4>
-                    <p class="mb-0">This is an open-source tool that uses AI to help you write a book. All content is generated locally on your computer and saved in the <code>book_output</code> folder. You can edit, modify, and export your book at any time.</p>
+                    <h4 class="h6">{{ t("About This Tool") }}</h4>
+                    <p class="mb-0">{{ t("This is an open-source tool that uses AI to help you write a book. All content is generated locally on your computer and saved in the") }} <code>{{ t("book_output") }}</code> {{ t("folder. You can edit, modify, and export your book at any time.") }}</p>
                 </div>
                 
                 <div class="text-center mt-4">
-                    <a href="/synopsis" class="btn btn-lg btn-primary px-5">Begin Your Book Journey</a>
+                    <a href="/synopsis" class="btn btn-lg btn-primary px-5">{{ t("Begin Your Book Journey") }}</a>
                 </div>
             </div>
         </div>
