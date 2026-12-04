@@ -42,15 +42,61 @@ def _flask_debug_requested() -> bool:
     return os.environ.get("FLASK_DEBUG", "").lower() in ("1", "true", "t", "yes")
 
 
+def _parse_args(argv=None):
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Run the OpenTale web app.")
+    parser.add_argument("--open", action="store_true", help="open the app in the default browser once it is ready")
+    parser.add_argument("--port", type=int, default=int(os.environ.get("OPENTALE_PORT", 5000)),
+                        help="port to listen on (default 5000, or OPENTALE_PORT)")
+    return parser.parse_args(argv)
+
+
+def _open_browser_when_ready(url: str, host: str, port: int, timeout: float = 30.0):
+    """Open url in the default browser as soon as the server accepts connections."""
+    import socket
+    import threading
+    import time
+    import webbrowser
+
+    def wait_and_open():
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            try:
+                with socket.create_connection((host, port), timeout=0.5):
+                    break
+            except OSError:
+                time.sleep(0.25)
+        else:
+            print(f"Server did not start within {int(timeout)} s; open {url} yourself.")
+            return
+        try:
+            webbrowser.open(url)
+        except Exception as e:  # no browser available (e.g. a server without a desktop)
+            print(f"Could not open a browser ({e}); open {url} yourself.")
+
+    threading.Thread(target=wait_and_open, daemon=True).start()
+
+
 if __name__ == "__main__":
     # The status messages contain emoji; don't crash on consoles/log files that can't show them.
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="replace")
+    args = _parse_args()
+    host = "127.0.0.1"
+    url = f"http://{host}:{args.port}/"
+
     check_openai_connection(get_config())
     if debug_enabled():
         print("=" * 50)
         print("🚀 CAUTION: DEBUG mode is enabled.")
         print(f"📝 Prompts, requests, and responses will be saved to the '{PROMPT_DEBUGGING_DIR}' directory.")
         print("=" * 50)
-    app.run(debug=_flask_debug_requested())
+
+    print(f"OpenTale is running at {url}  (press Ctrl+C to stop)")
+    # With FLASK_DEBUG the reloader re-runs this file in a child process
+    # (WERKZEUG_RUN_MAIN=true); open the browser only once, from the first process.
+    if args.open and os.environ.get("WERKZEUG_RUN_MAIN") != "true":
+        _open_browser_when_ready(url, host, args.port)
+    app.run(host=host, port=args.port, debug=_flask_debug_requested())

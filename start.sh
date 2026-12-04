@@ -2,28 +2,35 @@
 #
 # Start script for OpenTale (Linux/macOS)
 # ========================================
-# Creates a virtual environment if it doesn't exist,
-# installs dependencies, then runs the web app.
+# Creates .venv if needed, installs dependencies when requirements.txt
+# changed, starts the web app and opens it in the browser.
+# Extra arguments are passed on, e.g.:  ./start.sh --port 8080
 #
 
 set -e
 
-VENV_DIR=".venv"
+# Run from the folder this script is in (also when started from elsewhere).
+cd "$(dirname "$0")"
 
-# Check if the virtual environment exists, create if not.
-if [ ! -f "$VENV_DIR/bin/activate" ]; then
+VENV_DIR=".venv"
+REQ_STAMP="$VENV_DIR/requirements.installed"
+
+if [ ! -x "$VENV_DIR/bin/python" ]; then
+    if ! python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' 2>/dev/null; then
+        echo "Python 3.10 or newer was not found (python3). Please install it first."
+        exit 1
+    fi
     echo "Creating virtual environment..."
     python3 -m venv "$VENV_DIR"
 fi
 
-# Install/update dependencies.
-echo "Installing dependencies..."
-"$VENV_DIR/bin/python" -m pip install --upgrade pip -q
-"$VENV_DIR/bin/pip" install -r requirements.txt
+# Install dependencies only when requirements.txt changed.
+if ! cmp -s requirements.txt "$REQ_STAMP"; then
+    echo "Installing dependencies..."
+    "$VENV_DIR/bin/python" -m pip install --upgrade pip -q
+    "$VENV_DIR/bin/python" -m pip install -r requirements.txt
+    cp requirements.txt "$REQ_STAMP"
+fi
 
-# Activate the virtual environment and run the app.
-echo "Activating virtual environment..."
-source "$VENV_DIR/bin/activate"
-
-echo "Running web_app.py..."
-python web_app.py
+echo "Starting OpenTale..."
+exec "$VENV_DIR/bin/python" web_app.py --open "$@"

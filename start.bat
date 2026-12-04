@@ -1,35 +1,66 @@
 @echo off
 REM ===========================================
-REM Start script for OpenTale
+REM Start script for OpenTale (Windows)
+REM Creates .venv if needed, installs dependencies when requirements.txt
+REM changed, starts the web app and opens it in the browser.
+REM Extra arguments are passed on, e.g.:  start.bat --port 8080
 REM ===========================================
+setlocal
 
-REM Check if the virtual environment exists, create if not.
-if not exist ".venv\Scripts\activate" (
-    echo Creating virtual environment...
-    python -m venv .venv
-    if %errorlevel% neq 0 (
-        echo Failed to create virtual environment.
-        pause
-        exit /b %errorlevel%
-    )
+REM Run from the folder this script is in (also when started from elsewhere).
+cd /d "%~dp0"
+
+set "VENV_PY=.venv\Scripts\python.exe"
+set "REQ_STAMP=.venv\requirements.installed"
+
+if exist "%VENV_PY%" goto install
+
+REM ---- Find Python 3.10+ (prefer the "py" launcher) ----
+set "PYTHON="
+where py >nul 2>&1 && py -3 -c "import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)" >nul 2>&1 && set "PYTHON=py -3"
+if not defined PYTHON (
+    where python >nul 2>&1 && python -c "import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)" >nul 2>&1 && set "PYTHON=python"
 )
+if not defined PYTHON goto no_python
 
-REM Install/update dependencies.
+echo Creating virtual environment...
+%PYTHON% -m venv .venv
+if errorlevel 1 goto venv_failed
+
+:install
+REM ---- Install dependencies only when requirements.txt changed ----
+fc /b requirements.txt "%REQ_STAMP%" >nul 2>&1
+if not errorlevel 1 goto run
+
 echo Installing dependencies...
-call .venv\Scripts\python -m pip install --upgrade pip -q
-call .venv\Scripts\pip install -r requirements.txt
-if %errorlevel% neq 0 (
-    echo Failed to install dependencies.
-    pause
-    exit /b %errorlevel%
+"%VENV_PY%" -m pip install --upgrade pip -q
+"%VENV_PY%" -m pip install -r requirements.txt
+if errorlevel 1 goto install_failed
+copy /y requirements.txt "%REQ_STAMP%" >nul
+
+:run
+echo Starting OpenTale...
+"%VENV_PY%" web_app.py --open %*
+set "EXIT_CODE=%errorlevel%"
+if not "%EXIT_CODE%"=="0" (
+    echo.
+    echo OpenTale stopped with error code %EXIT_CODE%.
 )
-
-REM Activate the virtual environment.
-echo Activating virtual environment...
-call .venv\Scripts\activate
-
-REM Run the main Python script.
-echo Running main.py...
-python web_app.py
-
 pause
+exit /b %EXIT_CODE%
+
+:no_python
+echo Python 3.10 or newer was not found.
+echo Install it from https://www.python.org/downloads/ and tick "Add python.exe to PATH".
+pause
+exit /b 1
+
+:venv_failed
+echo Failed to create the virtual environment.
+pause
+exit /b 1
+
+:install_failed
+echo Failed to install dependencies. Check the messages above.
+pause
+exit /b 1

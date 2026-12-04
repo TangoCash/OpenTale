@@ -39,23 +39,27 @@ The application consists of:
 ### Windows
 
 Double-click `start.bat` — it will:
-1. Create a Python virtual environment (`.venv`) if it doesn't exist
-2. Install all dependencies
-3. Launch the web application
+1. Check for Python 3.10+ and create a virtual environment (`.venv`) if it doesn't exist
+2. Install the dependencies (only when `requirements.txt` changed since the last start)
+3. Launch the web application and open it in your default browser
 
-Or run from the command line:
+Or run from the command line (extra arguments are passed on, e.g. a different port):
 ```cmd
 start.bat
+start.bat --port 8080
 ```
 
 ### Linux / macOS
 
 ```bash
-chmod +x start.sh
 ./start.sh
+./start.sh --port 8080
 ```
 
-The `start.sh` script does the same as `start.bat` — creates `.venv`, installs dependencies, and runs the app.
+The `start.sh` script does the same as `start.bat`.
+
+Running `python web_app.py` directly starts the app without opening a browser; add `--open` to open it,
+or `--port N` (or the `OPENTALE_PORT` environment variable) to use another port.
 
 ### Manual Setup
 
@@ -69,8 +73,8 @@ source .venv/bin/activate   # Windows: .venv\Scripts\activate
 # Install dependencies
 pip install -r requirements.txt
 
-# Run the app
-python web_app.py
+# Run the app (and open it in the browser)
+python web_app.py --open
 ```
 
 ## Usage
