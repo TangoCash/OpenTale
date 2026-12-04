@@ -23,6 +23,9 @@ A web-based application that guides you through the process of writing a book wi
 - Background jobs — generation keeps running (and saves) when you close or reload the tab
 - Chapter history — every overwrite keeps a version you can restore
 - Word count against each chapter's minimum
+- Right-click on selected text in an editor: shorter, longer, more detailed, more tension, as dialogue,
+  your own instruction, … — the AI offers three versions and a click replaces the selection
+  (Shift + right-click opens the browser's own menu, e.g. for spell-check)
 - Continuity check with AI fix suggestions you can review side by side (word diff) and apply
 - Export as Word (`.docx`), EPUB or Markdown
 - English or German interface

@@ -4,7 +4,7 @@ import json
 import math
 import os
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from config import default_language
 from project import paths
@@ -50,7 +50,12 @@ def _backup_version(path: str, new_content: str):
         return
     folder = _history_dir(path)
     os.makedirs(folder, exist_ok=True)
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    # Two saves within one clock tick get the same time; move on by a microsecond so
+    # no version is overwritten (and the names still sort by time).
+    when = datetime.now()
+    newest = max((n[:-4] for n in os.listdir(folder) if n.endswith(".txt")), default="")
+    while (stamp := when.strftime("%Y%m%d-%H%M%S-%f")) <= newest:
+        when += timedelta(microseconds=1)
     with open(os.path.join(folder, f"{stamp}.txt"), "w", encoding="utf-8") as f:
         f.write(old)
     versions = sorted(os.listdir(folder))

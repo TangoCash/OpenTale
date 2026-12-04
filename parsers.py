@@ -416,3 +416,23 @@ def parse_continuity_report(report: str) -> List[Dict]:
             "text": block,
         })
     return issues
+
+
+_VERSION_HEADER_RE = re.compile(r"(?im)^[ \t>*#]*={2,}\s*(?:VERSION|VARIANT|VERSIONE?|VARIANTE)\s*\d+\s*={2,}[ \t*]*$")
+
+
+def parse_variants(answer: str, limit: int = 5) -> List[str]:
+    """Split a "=== VERSION n ===" answer into its versions. Without headers the whole
+    answer is one version. Wrapping quotes and [passage] tags are removed."""
+    answer = (answer or "").replace("\r\n", "\n").strip()
+    parts = _VERSION_HEADER_RE.split(answer)
+    if len(parts) > 1:
+        parts = parts[1:]  # text before the first header is a preamble
+    variants = []
+    for part in parts:
+        text = re.sub(r"\[/?passage\]", "", part, flags=re.I).strip()
+        if len(text) >= 2 and text[0] == text[-1] and text[0] in "\"'“”":
+            text = text[1:-1].strip()
+        if text and text not in variants:
+            variants.append(text)
+    return variants[:limit]

@@ -350,3 +350,41 @@ def test_every_translation_key_is_used_consistently():
     de = _load("de")
     assert len(de) > 300
     assert all(isinstance(v, str) and v.strip() for v in de.values())
+
+
+# ---------------------------------------------------------------- editor suggestions
+
+
+def test_parse_variants():
+    from parsers import parse_variants
+
+    answer = "Here you go:\n=== VERSION 1 ===\nShort one.\n**=== VERSION 2 ===**\n\"Quoted two.\"\n=== VERSION 3 ===\nShort one.\n"
+    assert parse_variants(answer) == ["Short one.", "Quoted two."]  # preamble, quotes, duplicates
+    assert parse_variants("Just one text.") == ["Just one text."]
+    assert parse_variants("") == []
+
+
+def test_inline_suggestions(client, monkeypatch):
+    from agents import BookAgents
+
+    seen = {}
+
+    def fake_generate(self, agent_name, prompt):
+        seen["prompt"] = prompt
+        return "=== VERSION 1 ===\nHe ran.\n=== VERSION 2 ===\nHe fled.\n=== VERSION 3 ===\nHe hurried away."
+
+    monkeypatch.setattr(BookAgents, "generate_content", fake_generate)
+    r = client.post("/inline_suggestions", json={
+        "text": "He ran away very quickly from there.", "action": "shorter", "count": 3,
+        "before": "It was dark.", "after": "Then silence.",
+    })
+    assert r.get_json() == {"suggestions": ["He ran.", "He fled.", "He hurried away."]}
+    prompt = seen["prompt"]
+    assert "about half the length" in prompt and "in 3 different ways" in prompt
+    assert "It was dark." in prompt and "Then silence." in prompt
+
+    r = client.post("/inline_suggestions", json={"text": "x", "action": "custom", "instruction": "In rhyme"})
+    assert r.status_code == 200 and "In rhyme" in seen["prompt"]
+    assert client.post("/inline_suggestions", json={"text": "x", "action": "nonsense"}).status_code == 400
+    assert client.post("/inline_suggestions", json={"text": "", "action": "shorter"}).status_code == 400
+    assert client.post("/inline_suggestions", json={"text": "x", "action": "custom"}).status_code == 400

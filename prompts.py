@@ -362,10 +362,53 @@ Rules:
 {context}
 [/passage]
 
-User input: {user_input}  
+User input: {user_input}
 Action beats: {action_beats}
 """)
 ])
+
+# Several alternative versions of a selected passage (right-click menu in the editor)
+INLINE_VARIANTS_PROMPT = ChatPromptTemplate.from_messages([
+    ("user", """Rewrite the passage between [passage] and [/passage] in {count} different ways.
+
+Task: {instruction}
+
+Rules:
+- Each version must fit seamlessly between the text before and the text after it: same tense, point of view, names and facts.
+- Make the versions clearly different from each other, not small variations of one wording.
+- Rewrite only the passage. Do not repeat the surrounding text.
+- Output exactly {count} versions in this format and nothing else (no explanations, no comments):
+
+=== VERSION 1 ===
+(first version)
+=== VERSION 2 ===
+(second version)
+
+Text before the passage (context only):
+{before}
+
+[passage]
+{passage}
+[/passage]
+
+Text after the passage (context only):
+{after}
+""")
+])
+
+# Instructions for the editor's right-click menu, by action key
+INLINE_ACTIONS = {
+    "shorter": "Make it shorter and tighter: cut redundancy, keep the meaning and the important details. Aim for about half the length.",
+    "longer": "Make it longer: expand it with more action, thoughts or description, to about one and a half to two times the length.",
+    "detailed": "Add more concrete detail: sensory impressions, surroundings, gestures and body language. Keep the same events.",
+    "vivid": "Make it more vivid and expressive: stronger verbs, fresh images, a better rhythm.",
+    "simpler": "Make it simpler and easier to read: shorter sentences and plainer words.",
+    "dialogue": "Convey the same content through dialogue between the characters, or add dialogue to it.",
+    "tension": "Increase the tension and drama: sharpen the pacing and raise the stakes.",
+    "emotion": "Show more of the point-of-view character's emotions and inner life.",
+    "rephrase": "Say the same thing in different words, with about the same length.",
+    "polish": "Correct grammar, spelling and punctuation and smooth awkward phrasing; change as little as possible.",
+}
 
 # ============================================================
 # System prompts for agent roles (used via ChatPromptTemplate)

@@ -9,6 +9,7 @@ import prompts
 from agents import REVISION_AGENT_LABELS, REVISION_AGENTS
 from config import _load_config_file
 from project import TEXT_EXTENSION, paths
+from parsers import parse_variants
 from routes.common import fmt_user, make_agents
 from storage import (
     book_language,
@@ -383,6 +384,49 @@ def inline_llm_continue_stream():
 def inline_llm_revise_stream():
     user_prompt = (request.json or {}).get("user_prompt", "")
     return _inline_stream("inline_reviser", prompts.INLINE_REVISE_PROMPT, user_prompt)
+
+
+INLINE_CONTEXT_CHARS = 1500  # text before/after the selection sent along for a seamless fit
+MAX_SUGGESTIONS = 5
+
+
+@bp.route("/inline_suggestions", methods=["POST"])
+def inline_suggestions():
+    """Alternative versions of a selected passage (editor right-click menu).
+    JSON: text, action (a key of prompts.INLINE_ACTIONS or "custom" with instruction),
+    before/after (surrounding text), count. Returns {"suggestions": [...]}."""
+    data = request.json or {}
+    text = (data.get("text") or "").strip()
+    action = data.get("action", "")
+    if not text:
+        return jsonify({"error": "No text selected"}), 400
+    if action == "custom":
+        instruction = (data.get("instruction") or "").strip()
+        if not instruction:
+            return jsonify({"error": "No instruction given"}), 400
+    elif action in prompts.INLINE_ACTIONS:
+        instruction = prompts.INLINE_ACTIONS[action]
+    else:
+        return jsonify({"error": f"Unknown action: {action}"}), 400
+    try:
+        count = max(1, min(MAX_SUGGESTIONS, int(data.get("count", 3))))
+    except (TypeError, ValueError):
+        count = 3
+
+    agents = make_agents()
+    agents.create_agents("", 0)
+    prompt = fmt_user(
+        prompts.INLINE_VARIANTS_PROMPT,
+        count=count,
+        instruction=instruction,
+        passage=text,
+        before=(data.get("before") or "")[-INLINE_CONTEXT_CHARS:] or "(start of the chapter)",
+        after=(data.get("after") or "")[:INLINE_CONTEXT_CHARS] or "(end of the chapter)",
+    )
+    suggestions = parse_variants(agents.generate_content("inline_reviser", prompt), MAX_SUGGESTIONS)
+    if not suggestions:
+        return jsonify({"error": "The AI returned no suggestions. Please try again."}), 502
+    return jsonify({"suggestions": suggestions})
 
 
 # ---------------------------------------------------------------- saving
