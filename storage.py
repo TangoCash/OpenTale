@@ -151,9 +151,9 @@ def get_chapters() -> list:
         written = chapter["has_content"] or chapter["has_been_reviewed"]
         chapter["word_count"] = count_words(read_text(book_version_path(n))) if written else 0
         try:
-            chapter["min_words"] = int(chapter_settings.get(str(n), {}).get("min_words") or 5000)
+            chapter["min_words"] = int(chapter_settings.get(str(n), {}).get("min_words") or DEFAULT_MIN_WORDS)
         except (TypeError, ValueError):
-            chapter["min_words"] = 5000
+            chapter["min_words"] = int(DEFAULT_MIN_WORDS)
     return chapters
 
 
@@ -217,12 +217,31 @@ def update_chapter_settings(chapter_number: int, **values):
     save_settings(settings)
 
 
-def get_chapter_settings(chapter_number: int) -> dict:
-    s = get_settings().get("chapters", {}).get(str(chapter_number), {})
+POINTS_OF_VIEW = ("First-person limited", "Second-person", "Third-person limited", "Third-person omniscient")
+TENSES = ("Past tense", "Present tense")
+DEFAULT_MIN_WORDS = "5000"
+
+
+def get_book_style() -> dict:
+    """Point of view and tense of the whole book (the "Language & narration" step).
+    Books from before that step stored them per chapter: the first one found is used."""
+    settings = get_settings()
+    legacy = next((c for c in settings.get("chapters", {}).values() if c.get("point_of_view")), {})
     return {
-        "point_of_view": s.get("point_of_view", "Third-person limited"),
-        "tense": s.get("tense", "Past tense"),
-        "min_words": s.get("min_words", "5000"),
+        "point_of_view": settings.get("point_of_view") or legacy.get("point_of_view") or "Third-person limited",
+        "tense": settings.get("tense") or legacy.get("tense") or "Past tense",
+        "configured": bool(settings.get("point_of_view")),
+    }
+
+
+def get_chapter_settings(chapter_number: int) -> dict:
+    """The style a chapter is written in: the book's POV and tense, the chapter's minimum words."""
+    s = get_settings().get("chapters", {}).get(str(chapter_number), {})
+    style = get_book_style()
+    return {
+        "point_of_view": style["point_of_view"],
+        "tense": style["tense"],
+        "min_words": s.get("min_words", DEFAULT_MIN_WORDS),
     }
 
 
@@ -267,7 +286,7 @@ def manuscript_text(chapters: list, only: list = None) -> str:
     return "\n\n".join(parts)
 
 
-PLANNING_STEPS = ("synopsis", "world", "characters", "outline")
+PLANNING_STEPS = ("synopsis", "world", "characters", "outline", "style")
 
 
 def book_status() -> dict:
@@ -280,6 +299,7 @@ def book_status() -> dict:
         "outline": p.outline_file,
     }
     steps = {name: bool(read_text(path)) for name, path in files.items()}
+    steps["style"] = get_book_style()["configured"]
     chapters = get_chapters()
     written = [c for c in chapters if c["has_content"] or c["has_been_reviewed"]]
     total = len(chapters)

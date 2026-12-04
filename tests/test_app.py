@@ -44,7 +44,23 @@ def test_book_language_is_per_project(client):
 
 def test_config_page_lists_languages(client):
     html = client.get("/config").get_data(as_text=True)
-    assert "German (Deutsch)" in html and "Language of this book" in html
+    assert "German (Deutsch)" in html and 'href="/style"' in html
+
+
+def test_style_step_sets_language_pov_and_tense(client):
+    html = client.get("/style").get_data(as_text=True)
+    assert "Language of this book" in html and "Third-person omniscient" in html
+    r = client.post("/save_style", json={"language": "German", "point_of_view": "First-person limited",
+                                          "tense": "Present tense"})
+    assert r.get_json()["success"]
+    assert client.post("/save_style", json={"point_of_view": "bogus", "tense": "Past tense"}).status_code == 400
+    with client.application.app_context():
+        from storage import book_language, get_book_style, get_chapter_settings
+
+        assert book_language() == "German"
+        assert get_book_style()["configured"]
+        style = get_chapter_settings(7)
+    assert style["point_of_view"] == "First-person limited" and style["tense"] == "Present tense"
 
 
 def test_save_outline_german_and_warning(client):

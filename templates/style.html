@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+
+{% block title %}{{ t("OpenTale - Language & Narration") }}{% endblock %}
+
+{% block content %}
+{% set pov_help = {
+    'First-person limited': t("\"I\" tells the story and knows only what they experience. Close and personal."),
+    'Second-person': t("\"You\" are addressed directly. Unusual and immersive."),
+    'Third-person limited': t("\"She\" / \"he\": close to one character at a time. The most common choice for novels."),
+    'Third-person omniscient': t("A narrator who knows everything and can look into every character."),
+} %}
+{% set tense_help = {
+    'Past tense': t("\"She opened the door.\" The classic narrative tense."),
+    'Present tense': t("\"She opens the door.\" Immediate, like watching it happen."),
+} %}
+{% set book_is_known = (not book_language) or book_language in languages %}
+<div class="row">
+    <div class="col-lg-10 offset-lg-1">
+        <div class="card">
+            <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+                <h2 class="h4 mb-0">{{ t("Language & Narration") }}</h2>
+                <div>
+                    <a href="/outline" class="btn btn-light btn-sm">&laquo; {{ t("Back to Outline") }}</a>
+                </div>
+            </div>
+            <div class="card-body">
+                <p class="text-body-secondary">{{ t("Decide once how the whole book is told. Every chapter is written in this language, point of view and tense.") }}</p>
+
+                <form id="styleForm">
+                    <h3 class="h6 fw-bold mt-3">1. {{ t("Language of this book") }}</h3>
+                    <div class="d-flex flex-wrap gap-2 align-items-start mb-1">
+                        <select class="form-select" id="styleLanguage" style="max-width: 22rem;">
+                            <option value="" {% if not book_language %}selected{% endif %}>{{ t("Use default language") }} ({{ default_language }})</option>
+                            {% for name, info in languages.items() %}
+                            <option value="{{ name }}" {% if book_language == name %}selected{% endif %}>{{ info.label }}</option>
+                            {% endfor %}
+                            <option value="__other__" {% if not book_is_known %}selected{% endif %}>{{ t("Other") }}…</option>
+                        </select>
+                        <input type="text" class="form-control {% if book_is_known %}d-none{% endif %}" style="max-width: 16rem;"
+                               id="styleLanguageCustom" placeholder="{{ t('Language name, e.g. Polish') }}"
+                               value="{% if not book_is_known %}{{ book_language }}{% endif %}">
+                    </div>
+                    <div class="form-text mb-4">{{ t("The AI writes this book in this language. Steps before this one use the default language from the configuration; you can open this page at any time, also before the synopsis.") }}</div>
+
+                    <h3 class="h6 fw-bold">2. {{ t("Point of View") }}</h3>
+                    <div class="row g-2 mb-4">
+                        {% for pov in points_of_view %}
+                        <div class="col-md-6">
+                            <input type="radio" class="btn-check" name="point_of_view" id="pov{{ loop.index }}" value="{{ pov }}" {% if style.point_of_view == pov %}checked{% endif %}>
+                            <label class="btn btn-outline-primary w-100 text-start h-100 style-option" for="pov{{ loop.index }}">
+                                <span class="fw-semibold d-block">{{ t(pov) }}</span>
+                                <span class="small">{{ pov_help[pov] }}</span>
+                            </label>
+                        </div>
+                        {% endfor %}
+                    </div>
+
+                    <h3 class="h6 fw-bold">3. {{ t("Tense") }}</h3>
+                    <div class="row g-2 mb-4">
+                        {% for tense in tenses %}
+                        <div class="col-md-6">
+                            <input type="radio" class="btn-check" name="tense" id="tense{{ loop.index }}" value="{{ tense }}" {% if style.tense == tense %}checked{% endif %}>
+                            <label class="btn btn-outline-primary w-100 text-start h-100 style-option" for="tense{{ loop.index }}">
+                                <span class="fw-semibold d-block">{{ t(tense) }}</span>
+                                <span class="small">{{ tense_help[tense] }}</span>
+                            </label>
+                        </div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div>
+                            <button type="submit" class="btn btn-success" id="saveStyleBtn">{{ t("Save") }}</button>
+                            <span id="styleResult" class="small ms-2"></span>
+                        </div>
+                        <button type="button" class="btn btn-primary" id="saveStyleContinueBtn">{{ t("Save and continue to the chapters") }} &raquo;</button>
+                    </div>
+                    <div class="form-text mt-3">{{ t("The minimum number of words is set per chapter, on the chapter page or when writing all chapters.") }}</div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+    const select = document.getElementById('styleLanguage');
+    const custom = document.getElementById('styleLanguageCustom');
+    const result = document.getElementById('styleResult');
+    select.addEventListener('change', function () {
+        custom.classList.toggle('d-none', select.value !== '__other__');
+        if (select.value === '__other__') custom.focus();
+    });
+
+    function save() {
+        let language = select.value;
+        if (language === '__other__') {
+            language = custom.value.trim();
+            if (!language) {
+                alert(t('Please enter a language name.'));
+                return Promise.reject();
+            }
+        }
+        const form = document.getElementById('styleForm');
+        const pov = form.querySelector('input[name="point_of_view"]:checked');
+        const tense = form.querySelector('input[name="tense"]:checked');
+        return fetch('/save_style', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                language: language,
+                point_of_view: pov ? pov.value : '',
+                tense: tense ? tense.value : ''
+            })
+        }).then(function (r) { return r.json(); }).then(function (data) {
+            result.className = 'small ms-2 ' + (data.success ? 'text-success' : 'text-danger');
+            result.textContent = data.success ? t('Saved.') : (data.error || t('Save failed'));
+            if (!data.success) throw new Error(data.error);
+        });
+    }
+
+    document.getElementById('styleForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        save().catch(function () {});
+    });
+    document.getElementById('saveStyleContinueBtn').addEventListener('click', function () {
+        save().then(function () { location.href = '/chapters'; }).catch(function () {});
+    });
+})();
+</script>
+{% endblock %}

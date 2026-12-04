@@ -16,6 +16,7 @@ from storage import (
     count_words,
     find_chapter,
     get_action_beats,
+    get_book_style,
     get_chapter_settings,
     get_chapters,
     get_characters,
@@ -160,12 +161,10 @@ def chapter(chapter_number):
 
     if request.method == "POST":
         form = request.form
-        point_of_view = form.get("point_of_view", "Third-person limited")
-        tense = form.get("tense", "Past tense")
-        min_words = form.get("min_words", "5000")
-        update_chapter_settings(
-            chapter_number, point_of_view=point_of_view, tense=tense, min_words=min_words
-        )
+        style = get_book_style()
+        point_of_view, tense = style["point_of_view"], style["tense"]
+        min_words = form.get("min_words") or get_chapter_settings(chapter_number)["min_words"]
+        update_chapter_settings(chapter_number, min_words=min_words)
 
         world_theme = get_world_theme()
         agents = make_agents(chapters)
@@ -215,15 +214,14 @@ def _handle_chapter_stream(chapter_number, agent_name):
 
     data = request.json or {}
     master_prompt = data.get("master_prompt", "")
-    point_of_view = data.get("point_of_view", "Third-person limited")
-    tense = data.get("tense", "Past tense")
-    min_words = data.get("min_words", "5000")
+    # POV and tense belong to the whole book (the "Language & narration" step)
+    style = get_book_style()
+    point_of_view, tense = style["point_of_view"], style["tense"]
+    min_words = data.get("min_words") or get_chapter_settings(chapter_number)["min_words"]
     action_beats = data.get("action_beats_content", "")
     show_prompt = data.get("show_prompt", False)
     chapter_content = data.get("chapter_content", "")
-    update_chapter_settings(
-        chapter_number, point_of_view=point_of_view, tense=tense, min_words=min_words
-    )
+    update_chapter_settings(chapter_number, min_words=min_words)
 
     world_theme = get_world_theme()
     characters = get_characters()
@@ -370,22 +368,19 @@ def chapter_editor_stream(chapter_number):
 def write_all_chapters_stream():
     """Write every chapter that has no text yet, one after the other, as one background job.
     Each chapter is saved as soon as it is finished, so a cancel keeps the finished ones.
-    POV, tense and minimum words from the request are used for chapters without own settings."""
+    The minimum words from the request are used for chapters without a minimum of their own;
+    POV and tense come from the book's settings."""
     data = request.json or {}
     chapters = get_chapters()
     todo = [c for c in chapters if not (c["has_content"] or c["has_been_reviewed"])]
     if not todo:
         return jsonify({"success": False, "error": t("All chapters already have text.")}), 400
 
-    defaults = {
-        "point_of_view": data.get("point_of_view") or "Third-person limited",
-        "tense": data.get("tense") or "Past tense",
-        "min_words": str(data.get("min_words") or "3000"),
-    }
+    min_words = str(data.get("min_words") or "3000")
     stored = get_settings().get("chapters", {})
     for c in todo:
-        if not stored.get(str(c["chapter_number"])):
-            update_chapter_settings(c["chapter_number"], **defaults)
+        if not stored.get(str(c["chapter_number"]), {}).get("min_words"):
+            update_chapter_settings(c["chapter_number"], min_words=min_words)
 
     world_theme = get_world_theme()
     characters = get_characters()
@@ -607,12 +602,7 @@ def save_master_prompt():
 @bp.route("/save_chapter_style/<int:chapter_number>", methods=["POST"])
 def save_chapter_style(chapter_number):
     data = request.json or {}
-    update_chapter_settings(
-        chapter_number,
-        point_of_view=data.get("point_of_view"),
-        tense=data.get("tense"),
-        min_words=data.get("min_words"),
-    )
+    update_chapter_settings(chapter_number, min_words=data.get("min_words"))
     return jsonify({"success": True})
 
 

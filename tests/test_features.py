@@ -456,8 +456,12 @@ def test_book_status_and_progress(client):
 
         status = book_status()
     assert status["planned"] == 4 and status["chapters_written"] == 1
+    assert status["next_step"] == "style" and status["next_url"] == "/style"
+    assert status["percent"] == 75  # (4 + 1/2) / 6
+    client.post("/save_style", json={"point_of_view": "Third-person limited", "tense": "Past tense"})
+    with client.application.app_context():
+        status = book_status()
     assert status["next_step"] == "chapter" and status["next_url"] == "/chapter/2"
-    assert status["percent"] == 90  # (4 + 1/2) / 5
     html = client.get("/").get_data(as_text=True)
     assert "Continue with chapter" in html and "1/2" in html
 

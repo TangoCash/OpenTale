@@ -129,7 +129,9 @@ The application guides you through a logical book creation process:
 2. **World Building**: Define the setting, time period, and environment for your story
 3. **Character Creation**: Generate the main characters for your book
 4. **Outline Generation**: Create a chapter-by-chapter outline of your story
-5. **Chapter Writing**:
+5. **Language & Narration**: Choose the book's language, point of view and tense (they apply to every
+   chapter; the minimum number of words is set per chapter)
+6. **Chapter Writing**:
    - Generate action beats for a chapter
    - Generate a complete chapter
    - Edit and refine using the editor agent
@@ -185,11 +187,12 @@ All AI provider settings are stored in `config.json` in the project root. This f
 ### Book Language
 
 Pick a **default language** on the `/config` page, and optionally a **language for the current book**
-(stored in that book's `settings.json`, so each book can use a different one). The list offers English,
+in the step **Language & Narration** (`/style`, stored in that book's `settings.json`, so each book can
+use a different one). That page can be opened at any time; steps before it use the default language. The list offers English,
 German, French, Spanish, Italian, Portuguese and Dutch; choose "Other…" to type any language name.
 
 Every AI step (synopsis, world, characters, outline, chapters, review, chats, continuity) is told to write
-in that language. Structural labels such as `Chapter 1:` or `FIX #1` stay in English so they can be parsed;
+in that language, descriptive labels included. Markers the app parses, such as `OUTLINE:` or `FIX #1`, stay in English;
 the outline parser also accepts translated chapter words (`Kapitel 1:`, `Chapitre 1:`, …) and warns when it
 finds no chapters. The exported `.docx` uses the language for chapter headings and Word's spell-check.
 

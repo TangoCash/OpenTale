@@ -7,7 +7,11 @@ from flask import Blueprint, jsonify, render_template, request
 from parsers import parse_outline_to_chapters
 from project import paths
 from routes.common import make_agents, requires
+from config import SUPPORTED_LANGUAGES, default_language
 from storage import (
+    POINTS_OF_VIEW,
+    TENSES,
+    get_book_style,
     get_chapters,
     get_characters,
     get_settings,
@@ -242,6 +246,36 @@ def regenerate_character():
 @bp.route("/save_characters", methods=["POST"])
 def save_characters():
     write_text(paths().characters_file, request.form.get("characters", ""))
+    return jsonify({"success": True})
+
+
+# ---------------------------------------------------------------- language & narration
+
+@bp.route("/style", methods=["GET"])
+def style():
+    """Language of the book, point of view and tense: decided once, between outline and chapters."""
+    return render_template(
+        "style.html",
+        languages=SUPPORTED_LANGUAGES,
+        book_language=get_settings().get("language", ""),
+        default_language=default_language(),
+        style=get_book_style(),
+        points_of_view=POINTS_OF_VIEW,
+        tenses=TENSES,
+    )
+
+
+@bp.route("/save_style", methods=["POST"])
+def save_style():
+    data = request.json or {}
+    pov, tense = data.get("point_of_view"), data.get("tense")
+    if pov not in POINTS_OF_VIEW or tense not in TENSES:
+        return jsonify({"success": False, "error": "Unknown point of view or tense"}), 400
+    settings = get_settings()
+    settings["language"] = (data.get("language") or "").strip()
+    settings["point_of_view"] = pov
+    settings["tense"] = tense
+    save_settings(settings)
     return jsonify({"success": True})
 
 

@@ -14,29 +14,9 @@
                     {{ t("These settings are stored in") }} <code>{{ t("config.json") }}</code> {{ t("in the project root.") }}
                 </p>
 
-                {% set book_is_known = (not book_language) or book_language in languages %}
-                <div class="border rounded p-3 mb-4">
-                    <label class="form-label fw-bold" for="bookLanguageSelect">
-                        {{ t("Language of this book") }} <span class="badge bg-secondary">{{ current_project }}</span>
-                    </label>
-                    <div class="d-flex gap-2 align-items-start">
-                        <select class="form-select form-select-sm language-select" id="bookLanguageSelect" data-custom="#bookLanguageCustom">
-                            <option value="" {% if not book_language %}selected{% endif %}>{{ t("Use default language") }}</option>
-                            {% for name, info in languages.items() %}
-                            <option value="{{ name }}" {% if book_language == name %}selected{% endif %}>{{ info.label }}</option>
-                            {% endfor %}
-                            <option value="__other__" {% if not book_is_known %}selected{% endif %}>{{ t("Other") }}…</option>
-                        </select>
-                        <input type="text" class="form-control form-control-sm {% if book_is_known %}d-none{% endif %}"
-                               id="bookLanguageCustom" placeholder="{{ t('Language name, e.g. Polish') }}"
-                               value="{% if not book_is_known %}{{ book_language }}{% endif %}">
-                        <button type="button" class="btn btn-sm btn-outline-primary text-nowrap" id="saveBookLanguageBtn">{{ t("Save") }}</button>
-                    </div>
-                    <div class="form-text text-muted">
-                        {{ t("The AI writes this book in this language. Stored in the book's own") }} <code>{{ t("settings.json") }}</code>,
-                        {{ t("so each book can have a different language.") }}
-                    </div>
-                    <div id="bookLanguageResult" class="small mt-1"></div>
+                <div class="alert alert-light border small">
+                    <i class="bi bi-translate"></i> {{ t("Language, point of view and tense of this book:") }}
+                    <a href="/style">{{ t("Language & Narration") }}</a>
                 </div>
 
                 <form id="configForm">
@@ -438,31 +418,5 @@
         });
     });
 
-    // ---------- Per-book language (saved in the book's settings.json) ----------
-    document.getElementById('saveBookLanguageBtn')?.addEventListener('click', function() {
-        const select = document.getElementById('bookLanguageSelect');
-        let value = select.value;
-        if (value === '__other__') {
-            value = document.getElementById('bookLanguageCustom').value.trim();
-            if (!value) { alert(t('Please enter a language name.')); return; }
-        }
-        const result = document.getElementById('bookLanguageResult');
-        fetch('/save_setting', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ key: 'language', value: value }),
-        })
-            .then(r => r.json())
-            .then(data => {
-                result.className = 'small mt-1 ' + (data.success ? 'text-success' : 'text-danger');
-                result.textContent = data.success
-                    ? (value ? 'Saved: this book is written in ' + value + '.' : 'Saved: this book uses the default language.')
-                    : (data.error || 'Save failed');
-            })
-            .catch(err => {
-                result.className = 'small mt-1 text-danger';
-                result.textContent = 'Save failed: ' + err;
-            });
-    });
 </script>
 {% endblock %}
