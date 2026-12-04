@@ -440,7 +440,7 @@ $(document).ready(function() {
 
     // Format message with line breaks
     function formatMessage(message) {
-        return message.replace(/\n/g, '<br>');
+        return chatMarkdown(message);
     }
 
     // Save chapter

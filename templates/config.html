@@ -121,8 +121,15 @@
                             <tr>
                                 <td><strong>{{ t("Context size") }}</strong></td>
                                 <td>
-                                    <input type="number" class="form-control form-control-sm" name="context_size"
-                                           value="{{ raw_settings.get('context_size', 32768) }}" step="1024" min="0">
+                                    <div class="input-group input-group-sm">
+                                        <input type="number" class="form-control form-control-sm" name="context_size" id="contextSizeInput"
+                                               value="{{ raw_settings.get('context_size', 32768) }}" step="1024" min="0">
+                                        <button class="btn btn-outline-secondary" type="button" id="detectContextBtn"
+                                                title="{{ t('Ask LM Studio for the context length the model is loaded with') }}">
+                                            <i class="bi bi-search"></i> {{ t("Detect") }}
+                                        </button>
+                                    </div>
+                                    <div class="small mt-1 d-none" id="contextSizeResult"></div>
                                     <div class="form-text text-muted">
                                         {{ t("Tokens the model can read at once — set it to the context length the model is loaded with (LM Studio: model settings → Context Length). Long inputs such as the continuity check are split to fit. Keep") }} <em>{{ t("Max Tokens") }}</em> {{ t("well below this value. 0 = no limit.") }}
                                     </div>
@@ -279,6 +286,32 @@
                 btn.disabled = false;
                 btn.innerHTML = '<i class="bi bi-wifi"></i> Test';
             });
+    });
+
+    // ---------- Detect the context length (LM Studio) ----------
+    document.getElementById('detectContextBtn')?.addEventListener('click', function() {
+        const result = document.getElementById('contextSizeResult');
+        const btn = this;
+        btn.disabled = true;
+        fetch('/api/context_size', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ base_url: getCurrentBaseUrl(), model: document.getElementById('modelSelect').value }),
+        })
+            .then(r => r.json())
+            .then(data => {
+                result.classList.remove('d-none', 'text-danger', 'text-success');
+                if (data.success) {
+                    document.getElementById('contextSizeInput').value = data.context_size;
+                    result.classList.add('text-success');
+                    result.textContent = t('Detected:') + ' ' + data.context_size.toLocaleString() + ' (' + t(data.detail) + '). ' + t('Save the configuration to keep it.');
+                } else {
+                    result.classList.add('text-danger');
+                    result.textContent = t(data.error);
+                }
+            })
+            .catch(err => { result.classList.remove('d-none'); result.classList.add('text-danger'); result.textContent = String(err); })
+            .finally(() => { btn.disabled = false; });
     });
 
     // ---------- Refresh model list from API ----------

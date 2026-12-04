@@ -21,7 +21,7 @@ from agents import estimate_tokens
 from config import _load_config_file
 from i18n import t
 from project import paths
-from storage import chapter_book_text, write_json
+from storage import chapter_book_text, get_characters, write_json
 
 NOTES_KIND = "notes"
 
@@ -92,7 +92,9 @@ def refresh_notes(agents, chapter: Dict, force: bool = False) -> Dict:
     the user are kept (unless force)."""
     n = chapter["chapter_number"]
     text = chapter_book_text(n)
-    summary, facts = parse_summary_answer(agents.summarize_chapter(n, chapter.get("title", ""), text))
+    summary, facts = parse_summary_answer(
+        agents.summarize_chapter(n, chapter.get("title", ""), text, characters=get_characters())
+    )
     old = load_notes(n) or {}
     keep_summary = bool(old.get("summary_edited")) and not force
     keep_facts = bool(old.get("facts_edited")) and not force

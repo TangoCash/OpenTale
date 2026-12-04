@@ -126,7 +126,7 @@ def world_chat_stream():
     agents = make_agents()
     agents.create_agents(topic, 0)
     return stream_llm(agents.generate_chat_response_world_stream(
-        data.get("chat_history", []), topic, data.get("message", "")
+        data.get("chat_history", []), topic, data.get("message", ""), synopsis=get_synopsis()
     ))
 
 
@@ -148,7 +148,7 @@ def finalize_world_stream():
     agents = make_agents()
     agents.create_agents(topic, 0)
     return stream_llm(
-        agents.generate_final_world_stream(data.get("chat_history", []), topic),
+        agents.generate_final_world_stream(data.get("chat_history", []), topic, synopsis=get_synopsis()),
         _save_to(paths().world_file, _collapse_newlines),
     )
 
@@ -200,7 +200,7 @@ def characters_chat_stream():
     agents = make_agents()
     agents.create_agents(world_theme, 0)
     return stream_llm(agents.generate_chat_response_characters_stream(
-        data.get("chat_history", []), world_theme, data.get("message", "")
+        data.get("chat_history", []), world_theme, data.get("message", ""), synopsis=get_synopsis()
     ))
 
 
@@ -214,7 +214,8 @@ def finalize_characters_stream():
     agents.create_agents(world_theme, 0)
     return stream_llm(
         agents.generate_final_characters_stream(
-            data.get("chat_history", []), world_theme, data.get("num_characters", 3)
+            data.get("chat_history", []), world_theme, data.get("num_characters", 3),
+            synopsis=get_synopsis(),
         ),
         _save_to(paths().characters_file),
     )

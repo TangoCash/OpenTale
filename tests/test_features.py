@@ -173,7 +173,7 @@ def test_continuity_check_is_split_with_story_notes(client, monkeypatch):
         _write_chapter(n, f"Chapter {n} text. " + "word " * 4000, title=f"C{n}")
     summarised, checked = [], []
 
-    def fake_summary(self, number, title, text):
+    def fake_summary(self, number, title, text, characters=""):
         summarised.append(number)
         return f"SUMMARY: Summary of chapter {number}.\nFACTS:\n- Fact {number}"
 
@@ -209,7 +209,7 @@ def test_notes_are_refreshed_when_the_chapter_changes_and_edits_are_kept(client,
     from agents import BookAgents
 
     calls = []
-    monkeypatch.setattr(BookAgents, "summarize_chapter", lambda self, n, title, text: calls.append(n) or
+    monkeypatch.setattr(BookAgents, "summarize_chapter", lambda self, n, title, text, characters="": calls.append(n) or
                         f"SUMMARY: About {text[:6]}\nFACTS:\n- fact from {text[:6]}")
     _write_chapter(1, "Alpha text.")
     _sse_events(client.post("/story_bible_stream", json={}))
@@ -235,7 +235,7 @@ def test_writer_gets_story_so_far(client, monkeypatch):
     from agents import BookAgents
 
     monkeypatch.setattr(BookAgents, "summarize_chapter",
-                        lambda self, n, title, text: f"SUMMARY: Summary {n}.\nFACTS:\n- Fact {n}")
+                        lambda self, n, title, text, characters="": f"SUMMARY: Summary {n}.\nFACTS:\n- Fact {n}")
     prompts_seen = []
 
     def fake_stream(self, agent_name, prompt):
@@ -245,7 +245,7 @@ def test_writer_gets_story_so_far(client, monkeypatch):
     monkeypatch.setattr(BookAgents, "generate_content_stream", fake_stream)
     _write_chapter(1, "The first chapter ends here.")
     _write_chapter(2, "")
-    events = _sse_events(client.post("/chapter_stream/2", json={"min_words": "100"}))
+    events = _sse_events(client.post("/chapter_stream/2", json={"min_words": "2"}))
 
     assert any(e.get("stage") == "notes" for e in events)
     prompt = prompts_seen[0]
@@ -265,7 +265,7 @@ def test_story_notes_can_be_switched_off(client, monkeypatch):
                         lambda self, a, p: prompts_seen.append(p) or iter([_chunk("x")]))
     _write_chapter(1, "End of one.")
     _write_chapter(2, "")
-    _sse_events(client.post("/chapter_stream/2", json={"min_words": "100"}))
+    _sse_events(client.post("/chapter_stream/2", json={"min_words": "1"}))
     assert "STORY SO FAR" not in prompts_seen[0] and "End of one." in prompts_seen[0]
 
 
@@ -388,3 +388,25 @@ def test_inline_suggestions(client, monkeypatch):
     assert client.post("/inline_suggestions", json={"text": "x", "action": "nonsense"}).status_code == 400
     assert client.post("/inline_suggestions", json={"text": "", "action": "shorter"}).status_code == 400
     assert client.post("/inline_suggestions", json={"text": "x", "action": "custom"}).status_code == 400
+
+
+def test_short_chapter_is_extended_to_the_minimum(client, monkeypatch):
+    from agents import BookAgents
+
+    save_config({"api_key": "test", "language": "English", "story_notes_enabled": False})
+    prompts_seen = []
+
+    def fake_stream(self, agent_name, prompt):
+        prompts_seen.append(prompt)
+        return iter([_chunk(" ".join(["word"] * 40))])
+
+    monkeypatch.setattr(BookAgents, "generate_content_stream", fake_stream)
+    _write_chapter(1, "")
+    events = _sse_events(client.post("/chapter_stream/1", json={"min_words": "100"}))
+
+    # 40 words, then extended twice: 80 < 90, 120 >= 90
+    assert len(prompts_seen) == 3
+    assert "has 40 words but must have at least 100" in prompts_seen[1]
+    assert sum(1 for e in events if e.get("stage") == "extend") == 2
+    with open(os.path.join(BASE, "chapters", "chapter_1.txt"), encoding="utf-8") as f:
+        assert len(f.read().split()) == 120

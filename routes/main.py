@@ -75,6 +75,42 @@ def api_models():
         return jsonify({"success": False, "error": str(e)})
 
 
+def detect_context_length(base_url: str, model: str):
+    """Context length the model is loaded with, if the server reports it (LM Studio's
+    /api/v0/models). Returns (tokens, source) or (None, reason)."""
+    import json as _json
+    import urllib.parse
+    import urllib.request
+
+    root = (base_url or "").rstrip("/")
+    if root.endswith("/v1"):
+        root = root[:-3]
+    if not root.startswith(("http://", "https://")) or not model:
+        return None, "Base URL and model are needed."
+    url = f"{root}/api/v0/models/{urllib.parse.quote(model, safe='')}"
+    try:
+        with urllib.request.urlopen(url, timeout=5) as r:
+            info = _json.loads(r.read().decode("utf-8"))
+    except Exception:
+        return None, "The server does not report the context length (only LM Studio does). Enter it by hand."
+    loaded = info.get("loaded_context_length")
+    if loaded:
+        return int(loaded), "loaded"
+    if info.get("max_context_length"):
+        return int(info["max_context_length"]), "maximum (model not loaded)"
+    return None, "The server does not report the context length. Enter it by hand."
+
+
+@bp.route("/api/context_size", methods=["POST"])
+def api_context_size():
+    data = request.json or {}
+    cfg = get_config()["config_list"][0]
+    tokens, detail = detect_context_length(data.get("base_url") or cfg["base_url"], data.get("model") or cfg["model"])
+    if tokens is None:
+        return jsonify({"success": False, "error": detail})
+    return jsonify({"success": True, "context_size": tokens, "detail": detail})
+
+
 @bp.route("/set_project", methods=["POST"])
 def set_project():
     """Switch to a different project (book)."""

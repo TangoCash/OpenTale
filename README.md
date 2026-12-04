@@ -22,7 +22,10 @@ A web-based application that guides you through the process of writing a book wi
 - Story Bible — a summary and the established facts of every chapter, used as long-range memory
 - Background jobs — generation keeps running (and saves) when you close or reload the tab
 - Chapter history — every overwrite keeps a version you can restore
-- Word count against each chapter's minimum
+- Word count against each chapter's minimum; a chapter that comes out clearly too short is
+  continued automatically (up to three times) until it nears the minimum
+- Synopsis, world and characters build on each other: names and roles from the synopsis are kept
+- Chat answers are shown as formatted Markdown
 - Right-click on selected text in an editor: shorter, longer, more detailed, more tension, as dialogue,
   your own instruction, … — the AI offers three versions and a click replaces the selection
   (Shift + right-click opens the browser's own menu, e.g. for spell-check)
@@ -184,6 +187,8 @@ finds no chapters. The exported `.docx` uses the language for chapter headings a
 ### Context size
 
 Set **Context size** to the context length your model is loaded with (LM Studio: *Context Length*).
+With LM Studio, **Detect** next to the field reads it from the server (the loaded length, or the
+model's maximum when it is not loaded yet); save the configuration to keep it.
 Prompts are checked against it before they are sent; a prompt that does not fit gives a clear message
 instead of a failed request. The continuity check splits a long book into overlapping parts that fit.
 Keep **Max Tokens** well below the context size: the answer has to fit into the same window.

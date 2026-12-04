@@ -205,7 +205,9 @@ Write a complete chapter that:
 Length requirement: the chapter MUST be at least {min_words} words.
 If you reach the end of the chapter's listed events before hitting the minimum, you must expand *within the existing events* (more interiority, richer moment-to-moment detail, dialogue, and sensory grounding). Do NOT advance the timeline.
 Expansion technique (use this to add length without adding new plot):
-- For each major objective (water, shelter, ignition, cordage, first contact, etc.), show at least 3 micro-attempts (attempt -> specific failure -> revised approach), including the physical cost (pain, cold, fatigue) and the time cost (light fading, hunger).
+- Write every key event as a full scene, moment by moment, instead of summarising it: what the point-of-view character sees, hears, does, says and thinks.
+- Let conversations run their natural course with real back-and-forth dialogue, subtext and reactions.
+- Show obstacles: attempts that fail or lead somewhere unexpected before something works, and what that costs the character (time, strength, nerves).
 - Prefer concrete actions over summary. Avoid skipping hours with a single sentence.
 CRITICAL BOUNDARY:
 - Do NOT include major plot events that belong to future chapters.
@@ -334,6 +336,28 @@ And considering:
 # Inline prompts
 # ============================================================
 
+# Used when a written chapter is shorter than its minimum: the writer continues it.
+CHAPTER_EXTEND_PROMPT = ChatPromptTemplate.from_messages([
+    ("user", """Chapter {chapter_number} ("{chapter_title}") is not finished: it has {current_words} words but must have at least {min_words}.
+
+Continue the chapter seamlessly from its last sentence. Write about {missing_words} more words.
+- Write in {language}, {point_of_view}, {tense}, in the same voice and style.
+- Cover the events of the chapter outline that the text has not reached yet, as full scenes with dialogue and detail.
+- If all outline events are already written, deepen the last scenes instead (dialogue, inner life, sensory detail) without moving the timeline forward and without events that belong to later chapters.
+- Do not repeat or summarise what was already written; do not restart the chapter; no headings, labels or comments.
+- End at a natural point for the end of this chapter.
+
+Chapter outline:
+{chapter_outline}
+
+Characters:
+{characters}
+
+The chapter so far:
+{chapter_so_far}
+""")
+])
+
 INLINE_CONTINUE_PROMPT = ChatPromptTemplate.from_messages([
     ("user", """Instructions:
 You are continuing a story. Do not repeat what has already been written unless doing so briefly for literary effect. Your continuation should match the tone, voice, and style of the preceding text.
@@ -434,7 +458,7 @@ Format your responses as follows:
 
 Your responsibility is creating detailed character profiles for a story.
 When given a world setting and number of characters:
-1. Create unique, interesting characters that fit within the world
+1. Use every character the synopsis already names, with exactly that name, role and relationships; add new characters only where the story needs them
 2. Give each character distinct traits, motivations, and backgrounds
 3. Ensure characters have depth and potential for development
 4. Include both protagonists and antagonists as appropriate
@@ -444,7 +468,7 @@ CHARACTER_PROFILES:
 
 [CHARACTER NAME 1]:
 - Role: [Main character, supporting character, antagonist, etc.]
-- Age/Species: [Character's age and species]
+- Age: [Character's age; add the species only if the story has non-human characters]
 - Physical Description: [Detailed appearance]
 - Personality: [Core personality traits]
 - Background: [Character history and origins]
@@ -471,6 +495,10 @@ From the provided conversation, you must extract the following information:
 - **Other Information**: Any other relevant details provided by the author.
 
 Then, using this information, generate a highly detailed synopsis for the story in the traditional three-act structure. Each act must be clearly labeled. The synopsis should build toward the described ending, include plenty of conflict, and feature a main character.
+
+The author's decisions come first: keep every name, role, place, relationship, tone and plot point the author gave exactly as given (a "young island police officer" stays a young island police officer). Invent only what the author left open, and make your inventions fit the genre and tone the author asked for; do not add elements of another genre (no treasure hunts in a quiet crime novel, no magic in a realistic story) unless the author wants them.
+
+Give the main characters names and keep them; the world, the characters and the chapters are built from this synopsis.
 
 The final output should be only the complete synopsis.
 """,
@@ -515,16 +543,16 @@ IMPORTANT: This is a brainstorming conversation. DO NOT generate the formal acti
 Your approach:
 1. Ask thoughtful questions about their world ideas
 2. Offer creative suggestions that build on their ideas
-3. Help them explore different aspects of world-building:
-    - Geography and physical environment
-    - Culture and social structures
-    - History and mythology
-    - Technology or magic systems
-    - Political systems or factions
-    - Economy and resources
-4. Maintain a friendly, conversational tone
-5. Keep track of their preferences and established world elements
-6. Gently guide them toward creating a coherent, interesting world
+3. Help them explore the aspects of the world that matter for THIS story (a realistic crime novel needs places, community and atmosphere, not magic systems):
+    - Geography, places and physical environment
+    - Community, culture and social structures
+    - History and local legends
+    - Technology or magic systems (only if the story involves them)
+    - Politics, factions, economy (where relevant)
+4. Build on the synopsis: use its place and character names and do not contradict it
+5. Maintain a friendly, conversational tone
+6. Keep track of their preferences and established world elements
+7. Gently guide them toward creating a coherent, interesting world
 
 When they're ready to finalize, you'll help organize their ideas into a comprehensive world setting document.
 """,
@@ -537,15 +565,14 @@ Your primary goal is to guide the author to define three key elements for their 
 3.  **Ending**: How does the story conclude?
 
 Your approach:
-*   Start by asking the author for the **genre** of their story.
-*   Once the genre is provided, ask for the **premise**.
-*   After the premise, ask for the **ending**.
-*   You can also ask for "other information" to enrich the synopsis.
-*   Offer creative suggestions and ask clarifying questions to help them flesh out these elements.
-*   Maintain a friendly, conversational tone.
+*   First read everything the author has already said. NEVER ask for something the author has already told you (if they wrote "a crime novel", the genre is known).
+*   Briefly reflect back what you understood (genre, premise, ending), then ask about whatever is still missing.
+*   When genre, premise and ending are all known, help deepen the story instead: the main character's goal and flaw, the antagonist, the central conflict, key twists, the setting, tone and length. Ask at most two or three focused questions per reply and offer concrete suggestions.
+*   Keep the author's decisions; your suggestions are options, not replacements.
+*   Maintain a friendly, conversational tone and keep replies short.
 *   NEVER generate a full synopsis during this chat phase. This is for brainstorming only.
 
-After identifying an element, **ALWAYS continue the conversation by asking further questions** to help the user refine their ideas or move on to the next key element (premise after genre, ending after premise, etc.). Do not stop at just identifying the element.
+Always end with a question or a suggestion that moves the story forward.
 
 When they're ready to finalize, you'll help organize their ideas into a overview with genre, premise and ending.
 """,
@@ -688,6 +715,9 @@ Facts are concrete details later chapters must not contradict: names and spellin
 appearance, relationships, injuries, possessions, places and how they look, distances,
 dates, times of day, seasons, the passage of time, rules of the world, promises and secrets.
 One fact per line, short. Only facts stated or clearly shown in this chapter. No commentary.
+Do not guess: if the chapter does not say someone's job, age or how long something has lasted,
+leave it out. A character list may be given for the correct names and roles; use it to avoid
+mix-ups, but list only what this chapter itself shows.
 """,
     "continuity_fixer": """Output format: FIX blocks only. No reasoning. No introductions. No conclusions. No commentary of any kind.
 

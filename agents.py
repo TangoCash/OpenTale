@@ -669,11 +669,30 @@ The book has {num_chapters} chapters total, but during this chat focus on story 
         )
         return self._invoke(msgs).content
 
-    def generate_chat_response_world_stream(self, chat_history, topic, user_message):
+    @staticmethod
+    def _foundation(synopsis: str = "", world: str = "") -> Optional[str]:
+        """The parts of the book that are already decided, as a system message for the
+        world and character steps, so they build on the synopsis instead of inventing anew."""
+        parts = []
+        if (synopsis or "").strip():
+            parts.append(f"=== STORY SYNOPSIS (already decided) ===\n{synopsis.strip()}")
+        if (world or "").strip():
+            parts.append(f"=== WORLD SETTING (already decided) ===\n{world.strip()}")
+        if not parts:
+            return None
+        return (
+            "\n\n".join(parts)
+            + "\n\nBuild on these documents. Keep every name (people, places, ships, institutions), "
+            "relationship and fact they establish exactly as written; do not rename anything or "
+            "replace it with something new. Only add what is missing."
+        )
+
+    def generate_chat_response_world_stream(self, chat_history, topic, user_message, synopsis=""):
         """Streaming chat for world building."""
         return self._chat_stream(
             "world_builder_chat", chat_history, user_message,
-            "chat_stream_request"
+            "chat_stream_request",
+            extra_system_context=self._foundation(synopsis),
         )
 
     # ------------------------------------------------------------------
@@ -754,7 +773,7 @@ everything established in the chat history.
             response = "WORLD_ELEMENTS:\n\n" + response
         return response
 
-    def generate_final_world_stream(self, chat_history, topic):
+    def generate_final_world_stream(self, chat_history, topic, synopsis=""):
         """Generate final world setting (streaming)."""
         msgs = [SystemMessage(content=self.system_prompts["world_builder"])]
 
@@ -764,10 +783,15 @@ everything established in the chat history.
             else:
                 msgs.append(AIMessage(content=message["content"]))
 
-        msgs.append(HumanMessage(content=(
-            f"Based on our conversation about '{topic}', please create a comprehensive and detailed "
-            "world setting. Format it with clear sections for different aspects of the world "
-            "(geography, magic/technology, culture, etc.). This will be the final world setting for the book."
+        # The decided documents go into the last message: small models follow the final
+        # request far more closely than a system message further up.
+        foundation = self._foundation(synopsis)
+        msgs.append(HumanMessage(content=(foundation + "\n\n" if foundation else "") + (
+            "Based on the synopsis and our conversation, create a comprehensive and detailed world "
+            "setting for this book. Cover every location the story needs, using the names from the "
+            "synopsis. Add sections only for aspects that matter to this story (for example society, "
+            "history, technology or magic only if the story involves them). This will be the final "
+            "world setting for the book."
         )))
 
         raw_msgs = [{"role": m.type, "content": m.content} for m in msgs]
@@ -823,18 +847,17 @@ everything established in the chat history.
         )
         return self._invoke(msgs).content
 
-    def generate_chat_response_characters_stream(self, chat_history, world_theme, user_message):
+    def generate_chat_response_characters_stream(self, chat_history, world_theme, user_message, synopsis=""):
         """Streaming character chat."""
         return self._chat_stream(
             "character_generator", chat_history, user_message,
             "chat_characters_stream_request",
-            extra_system_context=f"The book takes place in the following world:\n\n{world_theme}",
+            extra_system_context=self._foundation(synopsis, world_theme),
         )
 
-    def generate_final_characters_stream(self, chat_history, world_theme, num_characters=3):
+    def generate_final_characters_stream(self, chat_history, world_theme, num_characters=3, synopsis=""):
         """Generate final character profiles (streaming)."""
         msgs = [SystemMessage(content=self.system_prompts["character_generator"])]
-        msgs.append(SystemMessage(content=f"The book takes place in the following world:\n\n{world_theme}"))
 
         for message in chat_history:
             if message["role"] == "user":
@@ -842,9 +865,12 @@ everything established in the chat history.
             else:
                 msgs.append(AIMessage(content=message["content"]))
 
-        msgs.append(HumanMessage(content=(
-            f"Based on our conversation, please create {num_characters} detailed character profiles "
-            "for the book. Format each character with Name, Role, Physical Description, Background, "
+        foundation = self._foundation(synopsis, world_theme)
+        msgs.append(HumanMessage(content=(foundation + "\n\n" if foundation else "") + (
+            "Based on the synopsis, the world and our conversation, create detailed character profiles "
+            "for the book: every character the synopsis names, with exactly that name and role, and "
+            f"further characters only until there are {num_characters} in total (more if the synopsis "
+            "names more). Format each character with Name, Role, Physical Description, Background, "
             "Personality, and Goals/Motivations. This will be the final character list for the book."
         )))
 
@@ -947,10 +973,15 @@ Format it as a properly structured outline with clear chapter sections and event
     # ------------------------------------------------------------------
     # Continuity checker
     # ------------------------------------------------------------------
-    def summarize_chapter(self, chapter_number: int, title: str, text: str) -> str:
-        """Summary + established facts of one chapter ("SUMMARY: ... FACTS: ...")."""
+    def summarize_chapter(self, chapter_number: int, title: str, text: str, characters: str = "") -> str:
+        """Summary + established facts of one chapter ("SUMMARY: ... FACTS: ...").
+        characters: the character profiles, so names and roles are not mixed up."""
+        reference = ""
+        if characters.strip():
+            # A few thousand characters are enough for names and roles
+            reference = f"=== CHARACTER LIST (names and roles only, for reference) ===\n{characters.strip()[:6000]}\n\n"
         prompt = (
-            f"Chapter {chapter_number}: {title}\n\n=== CHAPTER TEXT ===\n{text}\n=== END OF CHAPTER ===\n\n"
+            f"{reference}Chapter {chapter_number}: {title}\n\n=== CHAPTER TEXT ===\n{text}\n=== END OF CHAPTER ===\n\n"
             "Write the SUMMARY and FACTS for this chapter in the required format."
         )
         return self.generate_content("chapter_summarizer", prompt)

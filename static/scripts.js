@@ -454,3 +454,13 @@ function wordDiffHtml(oldText, newText) {
     return out.map(p => p.type === 'same' ? esc(p.text)
         : `<${p.type}>${esc(p.text)}</${p.type}>`).join('');
 }
+
+// Chat replies: escape HTML, then render the model's markdown (bold, lists, headings).
+const _chatConverter = (typeof showdown !== 'undefined')
+    ? new showdown.Converter({ simpleLineBreaks: true, strikethrough: true, tables: true, openLinksInNewWindow: true })
+    : null;
+function chatMarkdown(text) {
+    const escaped = String(text || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    if (!_chatConverter) return escaped.replace(/\n/g, '<br>');
+    return '<div class="chat-markdown">' + _chatConverter.makeHtml(escaped) + '</div>';
+}

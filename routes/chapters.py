@@ -13,6 +13,7 @@ from parsers import parse_variants
 from routes.common import fmt_user, make_agents
 from storage import (
     book_language,
+    count_words,
     find_chapter,
     get_action_beats,
     get_chapter_settings,
@@ -29,6 +30,7 @@ from storage import (
     update_chapter_settings,
     write_text,
 )
+from i18n import t
 from story import notes_enabled, update_notes_iter, writer_context
 from streaming import stream_llm, stream_payloads
 
@@ -85,6 +87,55 @@ def previous_context_stream(agents, chapters, chapter_number, refresh=True):
     budget = agents.input_budget()
     # A quarter of the prompt for summaries and facts; a fixed cap if the context size is unknown
     return writer_context(chapters, chapter_number, last_end, budget // 4 if budget else 6000)
+
+
+MAX_EXTEND_ROUNDS = 3
+EXTEND_UNTIL = 0.9  # extend while the chapter has less than 90 % of its minimum words
+
+
+def extend_to_minimum(agents, text, info):
+    """Generator: while the chapter is clearly shorter than its minimum, ask the writer to
+    continue it (at most MAX_EXTEND_ROUNDS times). Yields stage and content payloads; the
+    content is appended to the chapter, separated by a blank line."""
+    try:
+        min_words = int(info.get("min_words") or 0)
+    except (TypeError, ValueError):
+        min_words = 0
+    for round_ in range(1, MAX_EXTEND_ROUNDS + 1):
+        words = count_words(text)
+        if not min_words or not text.strip() or words >= min_words * EXTEND_UNTIL:
+            return
+        yield {
+            "stage": "extend",
+            "label": f"{t('Chapter is too short')} ({words:,}/{min_words:,} {t('words')}), {t('writing more')}",
+            "index": round_,
+            "total": MAX_EXTEND_ROUNDS,
+        }
+        prompt = fmt_user(
+            prompts.CHAPTER_EXTEND_PROMPT,
+            chapter_number=info["chapter_number"],
+            chapter_title=info["chapter_title"],
+            chapter_outline=info["chapter_outline"],
+            characters=info["characters"],
+            min_words=min_words,
+            current_words=words,
+            missing_words=min_words - words,
+            point_of_view=info["point_of_view"],
+            tense=info["tense"],
+            language=info["language"],
+            chapter_so_far=text,
+        )
+        added = []
+        for chunk in agents.generate_content_stream("writer", prompt):
+            if chunk.content:
+                if not added:
+                    yield {"content": "\n\n"}
+                    text += "\n\n"
+                added.append(chunk.content)
+                yield {"content": chunk.content}
+        if not "".join(added).strip():
+            return  # the model has nothing more to add
+        text += "".join(added)
 
 
 def drain(gen):
@@ -185,6 +236,16 @@ def _handle_chapter_stream(chapter_number, agent_name):
         agents, chapter_number, chapter_data, chapter_outline, world_theme, characters
     )
     p = paths()
+    extend_info = {
+        "chapter_number": chapter_number,
+        "chapter_title": chapter_data["title"],
+        "chapter_outline": chapter_outline,
+        "characters": characters,
+        "min_words": min_words,
+        "point_of_view": point_of_view,
+        "tense": tense,
+        "language": language,
+    }
     # The prompt preview only uses the notes that exist; a real run refreshes them first.
     previous_context = (
         drain(previous_context_stream(agents, chapters, chapter_number, refresh=False))
@@ -243,7 +304,14 @@ def _handle_chapter_stream(chapter_number, agent_name):
             revision_context["previous_context"] = yield from previous_context_stream(
                 agents, chapters, chapter_number
             )
-            yield from agents.revise_chapter_stream(revision_context)
+            text = []
+            for payload in agents.revise_chapter_stream(revision_context):
+                if "label" in payload:
+                    payload = {**payload, "label": t(payload["label"])}
+                if payload.get("content"):
+                    text.append(payload["content"])
+                yield payload
+            yield from extend_to_minimum(agents, "".join(text), extend_info)
 
         return stream_payloads(review_payloads(), lambda text: write_text(editor_path, text))
 
@@ -276,9 +344,12 @@ def _handle_chapter_stream(chapter_number, agent_name):
 
     def writer_payloads():
         context = yield from previous_context_stream(agents, chapters, chapter_number)
+        text = []
         for chunk in agents.generate_content_stream(agent_name, writer_prompt(context)):
             if chunk.content:
+                text.append(chunk.content)
                 yield {"content": chunk.content}
+        yield from extend_to_minimum(agents, "".join(text), extend_info)
 
     chapter_path = p.chapter_file(chapter_number)
     return stream_payloads(writer_payloads(), lambda text: write_text(chapter_path, text))
