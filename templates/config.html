@@ -45,9 +45,11 @@
                                         <button type="button" class="btn btn-link btn-sm p-0 align-baseline provider-preset" data-url="http://127.0.0.1:1234/v1">LM Studio</button>
                                         ·
                                         <button type="button" class="btn btn-link btn-sm p-0 align-baseline provider-preset" data-url="https://openrouter.ai/api/v1">OpenRouter</button>
+                                        ·
+                                        <button type="button" class="btn btn-link btn-sm p-0 align-baseline provider-preset" data-url="https://api.cline.bot/api/v1">Cline</button>
                                     </div>
-                                    <div id="openrouterNote" class="form-text text-muted d-none">
-                                        {{ t("OpenRouter: enter your API key (sk-or-v1-…), load the model list and pick a model, then detect the context size. The book's texts are sent to OpenRouter and the model's provider; in your OpenRouter privacy settings you can choose which providers may receive them.") }}
+                                    <div id="cloudNote" class="form-text text-muted d-none">
+                                        {{ t("Cloud provider: enter your API key, load the model list and pick a model, then detect the context size (if the provider does not report it, enter it by hand). The book's texts are sent to this provider and to the model's provider.") }}
                                     </div>
                                     <div id="connectionResult" class="mt-2" style="display: none;"></div>
                                 </td>
@@ -292,10 +294,13 @@
             });
     });
 
-    // ---------- Provider presets (LM Studio / OpenRouter) ----------
+    // ---------- Provider presets (LM Studio / OpenRouter / Cline) ----------
     const baseUrlInput = document.getElementById('baseUrlInput');
     function updateProviderNote() {
-        document.getElementById('openrouterNote').classList.toggle('d-none', !baseUrlInput.value.includes('openrouter.ai'));
+        // A hint for every provider that is not on this machine or the local network
+        const url = baseUrlInput.value.trim();
+        const local = !url || /^https?:\/\/(localhost|127\.|\[::1\]|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(url);
+        document.getElementById('cloudNote').classList.toggle('d-none', local);
     }
     baseUrlInput.addEventListener('input', updateProviderNote);
     updateProviderNote();
