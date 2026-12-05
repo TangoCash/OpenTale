@@ -681,3 +681,37 @@ def test_messages_alternate_roles_for_strict_chat_templates():
     assert [type(m).__name__ for m in msgs] == ["SystemMessage", "HumanMessage", "AIMessage", "HumanMessage"]
     assert msgs[0].content == "A\n\nB"
     assert msgs[3].content == "idea\n\nnow finalize"
+
+
+def test_context_size_from_openrouter_model_list(monkeypatch):
+    import json as _json
+
+    from routes.main import detect_context_length
+
+    seen = []
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return _json.dumps({"data": [
+                {"id": "other/model", "context_length": 8192},
+                {"id": "mistralai/ministral-14b", "context_length": 262144},
+            ]}).encode()
+
+    def fake_urlopen(req, timeout=0):
+        url = req if isinstance(req, str) else req.full_url
+        seen.append((url, getattr(req, "headers", {})))
+        return FakeResponse()
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    tokens, detail = detect_context_length("https://openrouter.ai/api/v1", "mistralai/ministral-14b", "sk-or-test")
+    assert tokens == 262144 and detail == "reported by the provider"
+    # OpenRouter is not asked for LM Studio's /api/v0 endpoint; the key is sent along
+    assert [u for u, _ in seen] == ["https://openrouter.ai/api/v1/models"]
+    assert seen[0][1].get("Authorization") == "Bearer sk-or-test"
+    assert detect_context_length("https://openrouter.ai/api/v1", "unknown/model")[0] is None

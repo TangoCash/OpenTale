@@ -75,37 +75,65 @@ def api_models():
         return jsonify({"success": False, "error": str(e)})
 
 
-def detect_context_length(base_url: str, model: str):
-    """Context length the model is loaded with, if the server reports it (LM Studio's
-    /api/v0/models). Returns (tokens, source) or (None, reason)."""
+def _context_from_model_list(base_url: str, model: str, api_key: str = ""):
+    """Context length from an OpenAI-style model list that reports it (OpenRouter's
+    /api/v1/models has "context_length" per model). None if not reported."""
+    import json as _json
+    import urllib.request
+
+    headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+    req = urllib.request.Request(base_url.rstrip("/") + "/models", headers=headers)
+    with urllib.request.urlopen(req, timeout=15) as r:
+        data = _json.loads(r.read().decode("utf-8"))
+    for entry in data.get("data") or []:
+        if entry.get("id") != model:
+            continue
+        tokens = (entry.get("context_length") or entry.get("max_context_length")
+                  or (entry.get("top_provider") or {}).get("context_length"))
+        return int(tokens) if tokens else None
+    return None
+
+
+def detect_context_length(base_url: str, model: str, api_key: str = ""):
+    """Context length of the model, if the server reports it: LM Studio's /api/v0/models
+    (the length the model is loaded with) or a model list with context lengths
+    (OpenRouter). Returns (tokens, source) or (None, reason)."""
     import json as _json
     import urllib.parse
     import urllib.request
 
-    root = (base_url or "").rstrip("/")
+    base_url = (base_url or "").strip()
+    root = base_url.rstrip("/")
     if root.endswith("/v1"):
         root = root[:-3]
     if not root.startswith(("http://", "https://")) or not model:
         return None, "Base URL and model are needed."
-    url = f"{root}/api/v0/models/{urllib.parse.quote(model, safe='')}"
+    if "openrouter.ai" not in root:
+        url = f"{root}/api/v0/models/{urllib.parse.quote(model, safe='')}"
+        try:
+            with urllib.request.urlopen(url, timeout=5) as r:
+                info = _json.loads(r.read().decode("utf-8"))
+            if info.get("loaded_context_length"):
+                return int(info["loaded_context_length"]), "loaded"
+            if info.get("max_context_length"):
+                return int(info["max_context_length"]), "maximum (model not loaded)"
+        except Exception:
+            pass
     try:
-        with urllib.request.urlopen(url, timeout=5) as r:
-            info = _json.loads(r.read().decode("utf-8"))
+        tokens = _context_from_model_list(base_url, model, api_key)
     except Exception:
-        return None, "The server does not report the context length (only LM Studio does). Enter it by hand."
-    loaded = info.get("loaded_context_length")
-    if loaded:
-        return int(loaded), "loaded"
-    if info.get("max_context_length"):
-        return int(info["max_context_length"]), "maximum (model not loaded)"
-    return None, "The server does not report the context length. Enter it by hand."
+        tokens = None
+    if tokens:
+        return tokens, "reported by the provider"
+    return None, "The server does not report the context length (LM Studio and OpenRouter do). Enter it by hand."
 
 
 @bp.route("/api/context_size", methods=["POST"])
 def api_context_size():
     data = request.json or {}
     cfg = get_config()["config_list"][0]
-    tokens, detail = detect_context_length(data.get("base_url") or cfg["base_url"], data.get("model") or cfg["model"])
+    tokens, detail = detect_context_length(data.get("base_url") or cfg["base_url"], data.get("model") or cfg["model"],
+                                           data.get("api_key") or cfg.get("api_key") or "")
     if tokens is None:
         return jsonify({"success": False, "error": detail})
     return jsonify({"success": True, "context_size": tokens, "detail": detail})

@@ -40,6 +40,15 @@
                                             <i class="bi bi-wifi"></i> {{ t("Test") }}
                                         </button>
                                     </div>
+                                    <div class="mt-1 small">
+                                        {{ t("Presets:") }}
+                                        <button type="button" class="btn btn-link btn-sm p-0 align-baseline provider-preset" data-url="http://127.0.0.1:1234/v1">LM Studio</button>
+                                        ·
+                                        <button type="button" class="btn btn-link btn-sm p-0 align-baseline provider-preset" data-url="https://openrouter.ai/api/v1">OpenRouter</button>
+                                    </div>
+                                    <div id="openrouterNote" class="form-text text-muted d-none">
+                                        {{ t("OpenRouter: enter your API key (sk-or-v1-…), load the model list and pick a model, then detect the context size. The book's texts are sent to OpenRouter and the model's provider; in your OpenRouter privacy settings you can choose which providers may receive them.") }}
+                                    </div>
                                     <div id="connectionResult" class="mt-2" style="display: none;"></div>
                                 </td>
                             </tr>
@@ -105,7 +114,7 @@
                                         <input type="number" class="form-control form-control-sm" name="context_size" id="contextSizeInput"
                                                value="{{ raw_settings.get('context_size', 32768) }}" step="1024" min="0">
                                         <button class="btn btn-outline-secondary" type="button" id="detectContextBtn"
-                                                title="{{ t('Ask LM Studio for the context length the model is loaded with') }}">
+                                                title="{{ t('Ask the server (LM Studio, OpenRouter) for the context length of the model') }}">
                                             <i class="bi bi-search"></i> {{ t("Detect") }}
                                         </button>
                                     </div>
@@ -283,7 +292,20 @@
             });
     });
 
-    // ---------- Detect the context length (LM Studio) ----------
+    // ---------- Provider presets (LM Studio / OpenRouter) ----------
+    const baseUrlInput = document.getElementById('baseUrlInput');
+    function updateProviderNote() {
+        document.getElementById('openrouterNote').classList.toggle('d-none', !baseUrlInput.value.includes('openrouter.ai'));
+    }
+    baseUrlInput.addEventListener('input', updateProviderNote);
+    updateProviderNote();
+    document.querySelectorAll('.provider-preset').forEach(btn => btn.addEventListener('click', () => {
+        baseUrlInput.value = btn.dataset.url;
+        updateProviderNote();
+        document.getElementById('refreshModelsBtn').click();
+    }));
+
+    // ---------- Detect the context length (LM Studio, OpenRouter) ----------
     document.getElementById('detectContextBtn')?.addEventListener('click', function() {
         const result = document.getElementById('contextSizeResult');
         const btn = this;
@@ -291,7 +313,7 @@
         fetch('/api/context_size', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ base_url: getCurrentBaseUrl(), model: document.getElementById('modelSelect').value }),
+            body: JSON.stringify({ base_url: getCurrentBaseUrl(), api_key: getCurrentApiKey(), model: document.getElementById('modelSelect').value }),
         })
             .then(r => r.json())
             .then(data => {
