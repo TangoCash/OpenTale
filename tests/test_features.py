@@ -489,3 +489,95 @@ def test_regenerate_character(client, monkeypatch):
     data = r.get_json()
     assert data["success"] and data["profile"].startswith("[Jana Hollmann]:")
     assert "CHARACTER TO REWRITE" in seen[0] and "older" in seen[0]
+
+
+def test_research_query_parsing():
+    from agents import BookAgents
+
+    answer = 'Queries:\n1. Nordseeinsel Winter Alltag\n- "lighthouse keeper duties"\n* Polizei Insel\n- lighthouse keeper duties'
+    assert BookAgents._parse_queries(answer) == [
+        "Nordseeinsel Winter Alltag", "lighthouse keeper duties", "Polizei Insel"]
+
+
+def test_research_continues_from_previous_chapter(client, monkeypatch):
+    from agents import BookAgents
+
+    save_config({"api_key": "test", "language": "English", "story_notes_enabled": False,
+                 "research_agent_enabled": True, "searxng_host": "http://searx.invalid",
+                 "searxng_engines": "Bing; mojeek ,"})
+    seen = {}
+
+    def fake_fetch(self, host, title, outline, world, characters, story_so_far="", engines=""):
+        seen["fetch_story"], seen["engines"] = story_so_far, engines
+        return [{"title": "T", "url": "u", "content": "c", "engine": "e", "query": "q"}]
+
+    def fake_brief(self, title, outline, world, characters, results, story_so_far="", previous_brief=""):
+        seen["brief_story"], seen["previous_brief"] = story_so_far, previous_brief
+        return "RESEARCH BRIEF: winter facts"
+
+    def fake_stream(self, agent_name, prompt):
+        seen["writer_prompt"] = prompt
+        return iter([_chunk("text")])
+
+    monkeypatch.setattr(BookAgents, "fetch_research_results", fake_fetch)
+    monkeypatch.setattr(BookAgents, "generate_research_brief", fake_brief)
+    monkeypatch.setattr(BookAgents, "generate_content_stream", fake_stream)
+    _write_chapter(1, "The storm ended at dawn on the island.")
+    _write_chapter(2, "")
+    with open(os.path.join(BASE, "chapters", "chapter_1_research_brief.txt"), "w", encoding="utf-8") as f:
+        f.write("lighthouse is 40 m high")
+
+    events = _sse_events(client.post("/chapter_stream/2", json={"min_words": "1"}))
+
+    assert any(e.get("stage") == "research" for e in events)
+    assert "storm ended at dawn" in seen["fetch_story"] and "storm ended at dawn" in seen["brief_story"]
+    assert seen["previous_brief"] == "lighthouse is 40 m high"
+    assert seen["engines"] == "bing,mojeek"
+    assert "winter facts" in seen["writer_prompt"]
+    with open(os.path.join(BASE, "chapters", "chapter_2_research_brief.txt"), encoding="utf-8") as f:
+        assert "winter facts" in f.read()
+
+
+def test_searxng_request_carries_language_and_engines(monkeypatch):
+    import json as _json
+    from urllib.parse import parse_qs, urlparse
+
+    from agents import BookAgents
+
+    seen = {}
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return _json.dumps({"results": [], "unresponsive_engines": [["brave", "too many requests"]]}).encode()
+
+    def fake_urlopen(req, timeout=0):
+        seen["query"] = parse_qs(urlparse(req.full_url).query)
+        return FakeResponse()
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    BookAgents._search_problems = {}
+    BookAgents._searxng_search("http://searx.invalid/", "Leuchtturm", language="de", engines="bing,mojeek")
+    assert seen["query"]["language"] == ["de"] and seen["query"]["engines"] == ["bing,mojeek"]
+    assert "categories" not in seen["query"]
+    assert BookAgents._search_problems == {"brave": "too many requests"}
+    BookAgents._searxng_search("http://searx.invalid", "x")
+    assert seen["query"]["categories"] == ["general"] and "language" not in seen["query"]
+
+
+def test_research_filters_story_names_and_unrelated_results():
+    from agents import BookAgents
+
+    chars = "CHARACTER_PROFILES:\n\n[Jana Hollmann]:\n- Role: keeper\n"
+    world = "WORLD_ELEMENTS:\n\n## Nordhagen\n"
+    names = BookAgents._story_names(chars, world)
+    assert {"jana", "hollmann", "nordhagen"} <= names
+    assert not BookAgents._is_relevant(
+        "Tunnel hinter Leuchtturm Beschaffenheit", {"title": "UGG - Vinted", "content": "Seconde main"})
+    assert BookAgents._is_relevant(
+        "Nordsee Winter Temperatur", {"title": "Klima Nordsee", "content": "Im Winter 3 Grad Temperatur"})

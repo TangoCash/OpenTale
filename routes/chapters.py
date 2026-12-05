@@ -57,23 +57,62 @@ def _chapter_outline(chapter_data, additional_context):
     return chapter_data["prompt"]
 
 
-def _research_brief(agents, chapter_number, chapter_data, chapter_outline, world_theme, characters):
-    """Fetch a research brief when the research agent is enabled. Never raises."""
+def _research_host() -> str:
+    """The SearXNG host when the research agent is enabled, else ""."""
     cfg = _load_config_file()
     host = (cfg.get("searxng_host") or "").strip()
-    if not (cfg.get("research_agent_enabled", False) and host):
+    return host if cfg.get("research_agent_enabled", False) else ""
+
+
+def research_engines() -> str:
+    """The SearXNG engines from the configuration, normalised ("bing,mojeek"); "" = defaults."""
+    raw = _load_config_file().get("searxng_engines") or ""
+    return ",".join(e.strip().lower() for e in raw.replace(";", ",").split(",") if e.strip())
+
+
+def _research_brief(agents, chapter_number, chapter_data, chapter_outline, world_theme, characters,
+                    story_so_far=""):
+    """Research brief for a chapter when the research agent is enabled. Never raises.
+
+    story_so_far (summaries, facts, end of the previous chapter) and the previous chapter's
+    brief are passed on, so the research continues where the story stands."""
+    host = _research_host()
+    if not host:
         return ""
     try:
         results = agents.fetch_research_results(
-            host, chapter_data["title"], chapter_outline, world_theme, characters
+            host, chapter_data["title"], chapter_outline, world_theme, characters, story_so_far,
+            engines=research_engines(),
         )
+        previous_brief = read_text(paths().chapter_file(chapter_number - 1, "research_brief")) \
+            if chapter_number > 1 else ""
         brief = agents.generate_research_brief(
-            chapter_data["title"], chapter_outline, world_theme, characters, results
+            chapter_data["title"], chapter_outline, world_theme, characters, results,
+            story_so_far=story_so_far, previous_brief=previous_brief,
         )
         write_text(paths().chapter_file(chapter_number, "research_brief"), brief)
         return brief
     except Exception:
         return ""  # research must never block chapter generation
+
+
+def research_stream(agents, chapter_number, chapter_data, chapter_outline, world_theme, characters,
+                    story_so_far="", reuse=False):
+    """Generator: yields a stage payload while researching and returns the brief.
+    reuse: take the chapter's saved brief if there is one (e.g. when reviewing)."""
+    if not _research_host():
+        return ""
+    if reuse:
+        saved = read_text(paths().chapter_file(chapter_number, "research_brief"))
+        if saved:
+            return saved
+    yield {"stage": "research", "label": t("Researching background"), "index": 1, "total": 1}
+    brief = _research_brief(agents, chapter_number, chapter_data, chapter_outline, world_theme,
+                            characters, story_so_far)
+    problem = agents.research_problem() if hasattr(agents, "research_problem") else ""
+    if problem:
+        yield {"warning": f"{t('The web search found nothing that fits the chapter; the research brief uses general knowledge only. Search engines not answering:')} {problem}"}
+    return brief
 
 
 def previous_context_stream(agents, chapters, chapter_number, refresh=True):
@@ -231,9 +270,9 @@ def _handle_chapter_stream(chapter_number, agent_name):
     agents = make_agents(chapters)
     agents.create_agents(world_theme, len(chapters))
 
-    research_brief = "" if show_prompt else _research_brief(
-        agents, chapter_number, chapter_data, chapter_outline, world_theme, characters
-    )
+    # Research runs inside the job, after the notes are refreshed (see the payload generators);
+    # the prompt preview shows the brief saved last time.
+    research_brief = read_text(paths().chapter_file(chapter_number, "research_brief")) if show_prompt else ""
     p = paths()
     extend_info = {
         "chapter_number": chapter_number,
@@ -300,8 +339,11 @@ def _handle_chapter_stream(chapter_number, agent_name):
         editor_path = p.chapter_file(chapter_number, "editor")
 
         def review_payloads():
-            revision_context["previous_context"] = yield from previous_context_stream(
-                agents, chapters, chapter_number
+            context = yield from previous_context_stream(agents, chapters, chapter_number)
+            revision_context["previous_context"] = context
+            revision_context["research_brief"] = yield from research_stream(
+                agents, chapter_number, chapter_data, chapter_outline, world_theme, characters,
+                story_so_far=context, reuse=True,
             )
             text = []
             for payload in agents.revise_chapter_stream(revision_context):
@@ -315,7 +357,7 @@ def _handle_chapter_stream(chapter_number, agent_name):
         return stream_payloads(review_payloads(), lambda text: write_text(editor_path, text))
 
     # Writer -> single-agent chapter generation
-    def writer_prompt(context):
+    def writer_prompt(context, brief):
         return fmt_user(
             prompts.CHAPTER_GENERATION_PROMPT,
             master_prompt=master_prompt,
@@ -327,7 +369,7 @@ def _handle_chapter_stream(chapter_number, agent_name):
             scene_details="",
             action_beats=action_beats,
             previous_context=context,
-            research_brief=research_brief,
+            research_brief=brief,
             point_of_view=point_of_view,
             tense=tense,
             min_words=min_words,
@@ -338,13 +380,17 @@ def _handle_chapter_stream(chapter_number, agent_name):
     if show_prompt:
         return jsonify({
             "system_prompt": agents.system_prompts.get(agent_name, ""),
-            "user_prompt": writer_prompt(previous_context),
+            "user_prompt": writer_prompt(previous_context, research_brief),
         })
 
     def writer_payloads():
         context = yield from previous_context_stream(agents, chapters, chapter_number)
+        brief = yield from research_stream(
+            agents, chapter_number, chapter_data, chapter_outline, world_theme, characters,
+            story_so_far=context,
+        )
         text = []
-        for chunk in agents.generate_content_stream(agent_name, writer_prompt(context)):
+        for chunk in agents.generate_content_stream(agent_name, writer_prompt(context, brief)):
             if chunk.content:
                 text.append(chunk.content)
                 yield {"content": chunk.content}
@@ -398,6 +444,9 @@ def write_all_chapters_stream():
                    "index": i, "total": len(todo)}
             current = get_chapters()  # includes the chapters written so far
             context = yield from previous_context_stream(agents, current, n)
+            brief = yield from research_stream(
+                agents, n, ch, ch["prompt"], world_theme, characters, story_so_far=context
+            )
             prompt = fmt_user(
                 prompts.CHAPTER_GENERATION_PROMPT,
                 master_prompt=master_prompt,
@@ -409,7 +458,7 @@ def write_all_chapters_stream():
                 scene_details="",
                 action_beats=get_action_beats(n),
                 previous_context=context,
-                research_brief=_research_brief(agents, n, ch, ch["prompt"], world_theme, characters),
+                research_brief=brief,
                 point_of_view=style["point_of_view"],
                 tense=style["tense"],
                 min_words=style["min_words"],
@@ -748,15 +797,20 @@ def research_brief(chapter_number):
     agents = make_agents(chapters)
     agents.create_agents(world_theme, len(chapters) if chapters else 1)
 
+    story_so_far = drain(previous_context_stream(agents, chapters, chapter_number, refresh=False))
     try:
         results = agents.fetch_research_results(
-            host, chapter_data["title"], chapter_data.get("prompt", ""), world_theme, characters
+            host, chapter_data["title"], chapter_data.get("prompt", ""), world_theme, characters,
+            story_so_far, engines=research_engines(),
         )
     except Exception as e:
         return jsonify({"error": f"Failed to fetch search results from SearXNG: {e}"}), 502
+    previous_brief = read_text(paths().chapter_file(chapter_number - 1, "research_brief")) \
+        if chapter_number > 1 else ""
     try:
         brief = agents.generate_research_brief(
-            chapter_data["title"], chapter_data.get("prompt", ""), world_theme, characters, results
+            chapter_data["title"], chapter_data.get("prompt", ""), world_theme, characters, results,
+            story_so_far=story_so_far, previous_brief=previous_brief,
         )
     except Exception as e:
         return jsonify({"error": f"Failed to generate research brief: {e}"}), 500

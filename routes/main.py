@@ -111,6 +111,42 @@ def api_context_size():
     return jsonify({"success": True, "context_size": tokens, "detail": detail})
 
 
+SEARCH_TEST_ENGINES = "bing,brave,duckduckgo,google,mojeek,qwant,startpage,wikipedia"
+
+
+@bp.route("/api/searxng_test", methods=["POST"])
+def api_searxng_test():
+    """Ask every engine (the configured ones, or a common set) one short query and report
+    which of them deliver results, so the engine list can be chosen from what works."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from agents import BookAgents
+    from config import language_info
+    from storage import book_language
+
+    data = request.json or {}
+    host = (data.get("host") or "").strip()
+    if not host:
+        return jsonify({"success": False, "error": "SearXNG host is missing."}), 400
+    raw = data.get("engines") or SEARCH_TEST_ENGINES
+    engines = [e.strip().lower() for e in raw.replace(";", ",").split(",") if e.strip()]
+    language = (language_info(book_language()).get("code") or "").split("-")[0].lower()
+    query = "Leuchtturm" if language == "de" else "lighthouse"
+
+    def check(engine):
+        results = BookAgents._searxng_search(host, query, timeout=20, language=language, engines=engine)
+        own = [r for r in results if r.get("engine") == engine or not r.get("engine")]
+        problem = BookAgents._search_problems.get(engine, "")
+        return {"engine": engine, "results": len(own), "problem": problem}
+
+    BookAgents._search_problems = {}
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        report = list(pool.map(check, engines))
+    working = [r["engine"] for r in report if r["results"]]
+    return jsonify({"success": True, "query": query, "language": language, "report": report,
+                    "working": ",".join(working)})
+
+
 @bp.route("/set_project", methods=["POST"])
 def set_project():
     """Switch to a different project (book)."""

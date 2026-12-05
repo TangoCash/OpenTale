@@ -33,6 +33,7 @@ DEFAULT_CONFIG = {
     "language": "English",
     "debug": False,
     "searxng_host": "",
+    "searxng_engines": "",
     "research_agent_enabled": False,
     # Summarise finished chapters (story bible) and give the writer, the review and the
     # continuity check the story so far. Costs one model call per changed chapter.

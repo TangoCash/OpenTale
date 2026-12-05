@@ -194,6 +194,21 @@
                                     <div class="form-text text-muted">{{ t("The base URL of your SearXNG instance (e.g.") }} <code>{{ t("https://searx.example.org") }}</code>). {{ t("Must be reachable from this server.") }}</div>
                                 </td>
                             </tr>
+                            <tr>
+                                <td><strong>{{ t("SearXNG Engines") }}</strong></td>
+                                <td>
+                                    <div class="input-group input-group-sm">
+                                        <input type="text" class="form-control" name="searxng_engines" id="searxngEnginesInput"
+                                               value="{{ raw_settings.get('searxng_engines', '') }}"
+                                               placeholder="{{ t('e.g. bing,mojeek,wikipedia (empty: the instance default)') }}">
+                                        <button type="button" class="btn btn-outline-primary" id="testSearchBtn">
+                                            <i class="bi bi-search"></i> {{ t("Test engines") }}
+                                        </button>
+                                    </div>
+                                    <div class="form-text text-muted">{{ t("Only these engines are asked, separated by commas. Search engines often block a SearXNG instance with CAPTCHAs or rate limits; the test shows which ones deliver results right now. The search uses the book's language.") }}</div>
+                                    <div id="testSearchResult" class="small mt-2"></div>
+                                </td>
+                            </tr>
                         </tbody>
                     </table>
 
@@ -353,6 +368,59 @@
                 btn.disabled = false;
                 btn.innerHTML = '<i class="bi bi-arrow-clockwise"></i>';
             });
+    });
+
+    // ---------- Test SearXNG engines ----------
+    document.getElementById('testSearchBtn')?.addEventListener('click', function () {
+        const btn = this;
+        const out = document.getElementById('testSearchResult');
+        const host = (document.querySelector('[name="searxng_host"]') || {}).value || '';
+        const engines = document.getElementById('searxngEnginesInput').value;
+        btn.disabled = true;
+        out.className = 'small mt-2 text-body-secondary';
+        out.textContent = t('Testing...');
+        fetch('/api/searxng_test', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ host: host, engines: engines })
+        }).then(r => r.json()).then(data => {
+            btn.disabled = false;
+            out.textContent = '';
+            if (!data.success) {
+                out.className = 'small mt-2 text-danger';
+                out.textContent = data.error || 'Error';
+                return;
+            }
+            out.className = 'small mt-2';
+            const list = document.createElement('ul');
+            list.className = 'list-unstyled mb-1';
+            data.report.forEach(r => {
+                const li = document.createElement('li');
+                li.className = r.results ? 'text-success' : 'text-danger';
+                li.textContent = (r.results ? '✓ ' : '✗ ') + r.engine + ': ' +
+                    (r.results ? r.results + ' ' + t('results') : (r.problem || t('no results')));
+                list.appendChild(li);
+            });
+            out.appendChild(list);
+            if (data.working) {
+                const use = document.createElement('button');
+                use.type = 'button';
+                use.className = 'btn btn-sm btn-outline-success';
+                use.textContent = t('Use the working engines') + ': ' + data.working;
+                use.onclick = () => {
+                    document.getElementById('searxngEnginesInput').value = data.working;
+                    use.textContent = t('Taken over. Save the configuration to keep it.');
+                    use.disabled = true;
+                };
+                out.appendChild(use);
+            } else {
+                out.appendChild(document.createTextNode(t('No engine delivers results right now.')));
+            }
+        }).catch(err => {
+            btn.disabled = false;
+            out.className = 'small mt-2 text-danger';
+            out.textContent = String(err);
+        });
     });
 
     // ---------- Save configuration ----------

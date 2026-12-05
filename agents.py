@@ -1094,18 +1094,25 @@ Output only FIX blocks for this one issue, following your output format rules.""
     # SearXNG research agent
     # ------------------------------------------------------------------
     @staticmethod
-    def _searxng_search(searxng_host: str, query: str, timeout: int = 15) -> list:
+    def _searxng_search(searxng_host: str, query: str, timeout: int = 15,
+                        language: str = "", engines: str = "") -> list:
         """Query the SearXNG JSON API and return results as a list of dicts.
 
         Each result dict contains: title, url, content, engine, score, category.
+        language: e.g. "de", so engines prefer sources in the book's language.
+        engines: comma-separated engine names (e.g. "bing,mojeek"); empty = the
+        instance's default engines of the "general" category.
         Returns an empty list on any error.
         """
         host = searxng_host.rstrip("/")
-        params = urllib.parse.urlencode({
-            "q": query,
-            "format": "json",
-            "categories": "general",
-        })
+        query_params = {"q": query, "format": "json"}
+        if engines:
+            query_params["engines"] = engines
+        else:
+            query_params["categories"] = "general"
+        if language:
+            query_params["language"] = language
+        params = urllib.parse.urlencode(query_params)
         url = f"{host}/search?{params}"
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "OpenTale/1.0"})
@@ -1113,6 +1120,8 @@ Output only FIX blocks for this one issue, following your output format rules.""
                 body = response.read().decode("utf-8")
             data = json_module.loads(body)
             results = data.get("results", [])
+            for engine, reason in data.get("unresponsive_engines") or []:
+                BookAgents._search_problems[engine] = reason
             simplified = []
             for r in results:
                 simplified.append({
@@ -1131,121 +1140,211 @@ Output only FIX blocks for this one issue, following your output format rules.""
             return []
 
     _debug_instance = False
+    # engine -> reason, from SearXNG's "unresponsive_engines" (e.g. "CAPTCHA", "too many requests")
+    _search_problems: dict = {}
+
+    def research_problem(self) -> str:
+        """Why the last search found nothing, for a warning to the user ("" if it found something)."""
+        if getattr(self, "_last_result_count", 1):
+            return ""
+        problems = ", ".join(f"{e} ({r})" for e, r in sorted(BookAgents._search_problems.items()))
+        return problems or "—"
+
+    # Inputs of the research steps are trimmed: the model needs the gist, not whole documents
+    RESEARCH_WORLD_CHARS = 6000
+    RESEARCH_CHARACTERS_CHARS = 4000
+    RESEARCH_STORY_CHARS = 8000
+    RESEARCH_PREVIOUS_BRIEF_CHARS = 4000
+    RESEARCH_RESULTS_PER_QUERY = 5
+    RESEARCH_SNIPPET_CHARS = 600
+
+    @staticmethod
+    def _trim(text: str, limit: int, keep_end: bool = False) -> str:
+        text = (text or "").strip()
+        if len(text) <= limit:
+            return text
+        return ("…" + text[-limit:]) if keep_end else (text[:limit] + "…")
+
+    @staticmethod
+    def _parse_queries(answer: str, limit: int = 5) -> list:
+        """Queries from the model's answer: one per line, with or without bullets,
+        numbers or quotes; headings and empty lines are skipped."""
+        queries, seen = [], set()
+        for line in (answer or "").splitlines():
+            q = re.sub(r"^\s*(?:[-*•]+|\d+[.)])\s*", "", line).strip().strip('"„“”\'`').strip()
+            if not q or q.endswith(":") or len(q) > 150:
+                continue
+            if q.lower() not in seen:
+                seen.add(q.lower())
+                queries.append(q)
+        return queries[:limit]
+
+    @staticmethod
+    def _is_relevant(query: str, result: dict) -> bool:
+        """A result must mention the query's words: at least two of its longer words (or the
+        only one). Search engines answer unknown words (invented names) with unrelated pages,
+        e.g. shop listings or adverts, which must not reach the research brief."""
+        words = {w for w in re.findall(r"\w{4,}", query.lower())}
+        if not words:
+            return True
+        text = f"{result.get('title', '')} {result.get('content', '')}".lower()
+        hits = sum(1 for w in words if w in text)
+        return hits >= min(2, len(words))
+
+    @staticmethod
+    def _story_names(characters: str, world_theme: str) -> set:
+        """Invented names, lower case, so queries that contain them can be dropped: every word of
+        the character names ("[Jana Hollmann]:") and one-word world headings ("## Nordhagen").
+        Longer world headings ("[LEUCHTTURM NORDHAGEN]") also hold common words, so they are skipped."""
+        names = set()
+        for m in re.finditer(r"(?m)^\s*\\?\[([^\]\n\\]{2,60})\\?\]\s*:", characters or ""):
+            names.update(re.findall(r"\w{4,}", m.group(1).lower()))
+        for m in re.finditer(r"(?m)^\s*(?:#{1,4}\s+|\\?\[)([^\s\]\\#]{4,40})\\?\]?\s*:?\s*$", world_theme or ""):
+            names.add(m.group(1).lower())
+        return names
+
+    def search_language(self) -> str:
+        """Language code for the search engines ("de" for German), "" if unknown."""
+        from config import language_info
+
+        code = language_info(self.language).get("code") or ""
+        return code.split("-")[0].lower()
 
     def _build_research_queries(
         self, chapter_title: str, chapter_outline: str,
-        world_theme: str, characters: str
+        world_theme: str, characters: str, story_so_far: str = ""
     ) -> list:
-        """Build a list of search queries from chapter context using the LLM."""
+        """Search queries for the real-world facts a chapter needs (LLM)."""
         system_text = (
-            "You are a query generator. Given a book chapter's title, outline, "
-            "world setting, and characters, generate 3-5 specific SearXNG search "
-            "queries that will return factual, historical, or contextual information "
-            "useful for writing the chapter. Return ONLY the list of queries, one per "
-            "line, starting each line with a dash (-). No other text."
+            "You plan web searches for a novelist. From a chapter's plan you derive the REAL-WORLD "
+            "facts the author needs to write it convincingly: places and landscapes, climate and "
+            "weather of the season, professions and their procedures (e.g. police work, medicine, "
+            "seafaring), technology and objects, historical period, customs, flora and fauna.\n\n"
+            "Rules:\n"
+            "- 3 to 5 queries, one per line, nothing else (no numbering, no explanations).\n"
+            "- Never search for invented names of characters, places or organisations: replace them "
+            "by what they are (an invented North Sea island -> 'Nordseeinsel Winter Alltag').\n"
+            "- Short and concrete, like a person types into a search engine (3-8 words).\n"
+            f"- Write every query in {self.language or 'English'}: the search engine is set to that "
+            "language, so the sources match the book.\n"
+            "- Search general real-world topics, never the plot itself: not 'hidden statue with a "
+            "message', but 'Steinmetz Inschrift Granit' or 'Leuchtturm Aufbau Innenraum'.\n"
+            "- Cover what THIS chapter needs; skip facts the story so far has already settled.\n"
+            "- Check every query before answering: would real web pages about exactly this exist? "
+            "If it contains a name from the story or describes an event of the plot, rewrite it as "
+            "the general topic behind it."
         )
+        story = ""
+        if (story_so_far or "").strip():
+            story = f"Story so far (for context):\n{self._trim(story_so_far, self.RESEARCH_STORY_CHARS, keep_end=True)}\n\n"
         prompt = (
-            f"Chapter Title: {chapter_title}\n\n"
-            f"Chapter Outline/Events:\n{chapter_outline}\n\n"
-            f"World Setting:\n{world_theme}\n\n"
-            f"Characters:\n{characters}\n\n"
-            "Generate 3-5 specific search queries to research background facts "
-            "for this chapter:"
+            f"Chapter: {chapter_title}\n\n"
+            f"Chapter plan:\n{chapter_outline}\n\n"
+            f"{story}"
+            f"World setting:\n{self._trim(world_theme, self.RESEARCH_WORLD_CHARS)}\n\n"
+            f"Characters:\n{self._trim(characters, self.RESEARCH_CHARACTERS_CHARS)}\n\n"
+            "Search queries (one per line):"
         )
-        msgs = [
-            SystemMessage(content=system_text),
-            HumanMessage(content=prompt),
-        ]
-        response = self._invoke(msgs)
-        lines = response.content.strip().split("\n")
-        queries = []
-        for line in lines:
-            stripped = line.strip()
-            if stripped.startswith("- "):
-                queries.append(stripped[2:].strip())
-            elif stripped.startswith("-"):
-                queries.append(stripped[1:].strip())
-            elif stripped and len(queries) == 0:
-                queries.append(stripped)
-        # Deduplicate
-        seen = set()
-        unique = []
-        for q in queries:
-            if q.lower() not in seen:
-                seen.add(q.lower())
-                unique.append(q)
-        return unique[:5]
+        msgs = [SystemMessage(content=system_text), HumanMessage(content=prompt)]
+        self._save_debug_messages(
+            [{"role": "system", "content": system_text}, {"role": "user", "content": prompt}],
+            "research_queries", "request",
+        )
+        # Not localized: the query language is part of the rules above
+        self._check_size(msgs)
+        response = self.llm.invoke(msgs)
+        queries = self._parse_queries(response.content, limit=8)
+        names = self._story_names(characters, world_theme)
+        if names:
+            clean = [q for q in queries if not (set(re.findall(r"\w{4,}", q.lower())) & names)]
+            queries = clean or queries
+        return queries[:5]
 
     def fetch_research_results(
         self, searxng_host: str, chapter_title: str, chapter_outline: str,
-        world_theme: str, characters: str
+        world_theme: str, characters: str, story_so_far: str = "", engines: str = ""
     ) -> list:
-        """Build queries and fetch results from SearXNG, returning aggregated results."""
+        """Build queries and search them in parallel. Every query contributes its best
+        results (so the first query does not crowd out the others); duplicates are dropped."""
+        from concurrent.futures import ThreadPoolExecutor
+
         BookAgents._debug_instance = self.debug
+        BookAgents._search_problems = {}
+        self._last_result_count = 0
         queries = self._build_research_queries(
-            chapter_title, chapter_outline, world_theme, characters
+            chapter_title, chapter_outline, world_theme, characters, story_so_far
         )
-        all_results = []
-        seen_urls = set()
-        for query in queries:
-            results = self._searxng_search(searxng_host, query)
+        self._last_queries = queries
+        if not queries:
+            return []
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            language = self.search_language()
+            per_query = list(pool.map(
+                lambda q: self._searxng_search(searxng_host, q, language=language, engines=engines),
+                queries,
+            ))
+        all_results, seen_urls = [], set()
+        for query, results in zip(queries, per_query):
+            taken = 0
             for r in results:
-                if r["url"] not in seen_urls:
-                    seen_urls.add(r["url"])
-                    all_results.append(r)
-            if len(all_results) >= 20:
-                break
+                if taken >= self.RESEARCH_RESULTS_PER_QUERY:
+                    break
+                if not r["url"] or r["url"] in seen_urls or not (r["content"] or "").strip():
+                    continue
+                if not self._is_relevant(query, r):
+                    continue
+                seen_urls.add(r["url"])
+                all_results.append({**r, "query": query,
+                                    "content": self._trim(r["content"], self.RESEARCH_SNIPPET_CHARS)})
+                taken += 1
+        self._last_result_count = len(all_results)
         return all_results
 
     def generate_research_brief(
         self, chapter_title: str, chapter_outline: str,
-        world_theme: str, characters: str, search_results: list
+        world_theme: str, characters: str, search_results: list,
+        story_so_far: str = "", previous_brief: str = ""
     ) -> str:
-        """Generate a research brief using the LLM and search results as context."""
-        # Format search results
+        """Research brief for one chapter from the search results.
+
+        story_so_far: summaries, established facts and the end of the previous chapter, so the
+        brief picks up where the story stands (time, place, weather, who is where).
+        previous_brief: the research brief of the previous chapter, so facts researched
+        there are not contradicted."""
         if search_results:
-            results_text_parts = []
-            for i, r in enumerate(search_results, 1):
-                results_text_parts.append(
-                    f"[{i}] {r['title']}\n"
-                    f"URL: {r['url']}\n"
-                    f"Source: {r['engine']}\n"
-                    f"Content: {r['content']}\n"
-                )
-            results_text = "\n---\n".join(results_text_parts)
+            results_text = "\n---\n".join(
+                f"[{i}] {r['title']}\nSearch: {r.get('query', '')}\nURL: {r['url']}\n{r['content']}"
+                for i, r in enumerate(search_results, 1)
+            )
         else:
-            results_text = "(No search results available — the SearXNG host may be "
-            "unreachable or no results were found. Do your best with your own knowledge.)"
+            results_text = ("(No search results: the search engine is unreachable or found nothing. "
+                            "Use well-established general knowledge only and mark it as such.)")
+
+        parts = [f"Chapter: {chapter_title}\n\nChapter plan:\n{chapter_outline}"]
+        if (story_so_far or "").strip():
+            parts.append("=== STORY SO FAR (ends where this chapter begins) ===\n"
+                         + self._trim(story_so_far, self.RESEARCH_STORY_CHARS, keep_end=True))
+        if (previous_brief or "").strip():
+            parts.append("=== RESEARCH BRIEF OF THE PREVIOUS CHAPTER (facts already used) ===\n"
+                         + self._trim(previous_brief, self.RESEARCH_PREVIOUS_BRIEF_CHARS))
+        parts.append(f"=== WORLD SETTING ===\n{self._trim(world_theme, self.RESEARCH_WORLD_CHARS)}")
+        parts.append(f"=== CHARACTERS ===\n{self._trim(characters, self.RESEARCH_CHARACTERS_CHARS)}")
+        parts.append(f"=== SEARCH RESULTS ===\n{results_text}\n=== END SEARCH RESULTS ===")
+        parts.append("Write the research brief for this chapter, following your output format.")
+        prompt = "\n\n".join(parts)
 
         system_text = prompts.SYSTEM_PROMPTS["research_agent"]
-        prompt = (
-            f"Chapter Title: {chapter_title}\n\n"
-            f"Chapter Outline/Events:\n{chapter_outline}\n\n"
-            f"World Setting:\n{world_theme}\n\n"
-            f"Characters:\n{characters}\n\n"
-            f"=== SEARCH RESULTS ===\n{results_text}\n=== END SEARCH RESULTS ===\n\n"
-            "Please produce a research brief for this chapter using the search results "
-            "above plus your own knowledge. Follow your output format guidelines."
-        )
-        msgs = [
-            SystemMessage(content=system_text),
-            HumanMessage(content=prompt),
-        ]
+        msgs = [SystemMessage(content=system_text), HumanMessage(content=prompt)]
         self._save_debug_messages(
-            [{"role": "system", "content": system_text},
-             {"role": "user", "content": prompt}],
+            [{"role": "system", "content": system_text}, {"role": "user", "content": prompt}],
             "research_agent", "request"
         )
-        response = self._invoke(msgs)
-        content = response.content
+        content = self._invoke(msgs).content
 
         if self.debug:
-            response_path = os.path.join(
-                PROMPT_DEBUGGING_DIR, "research_agent_response.txt"
-            )
+            response_path = os.path.join(PROMPT_DEBUGGING_DIR, "research_agent_response.txt")
             with open(response_path, "w", encoding="utf-8") as f:
                 f.write(content)
-
         return content
 
     def generate_final_action_beats_stream(
