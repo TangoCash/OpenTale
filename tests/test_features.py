@@ -715,3 +715,25 @@ def test_context_size_from_openrouter_model_list(monkeypatch):
     assert [u for u, _ in seen] == ["https://openrouter.ai/api/v1/models"]
     assert seen[0][1].get("Authorization") == "Bearer sk-or-test"
     assert detect_context_length("https://openrouter.ai/api/v1", "unknown/model")[0] is None
+
+
+def test_wrapped_chat_completion_is_unwrapped(monkeypatch):
+    import json as _json
+
+    import httpx
+
+    from agents import _UnwrapDataTransport
+
+    completion = {"id": "x", "object": "chat.completion", "choices": [
+        {"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": "OK."}}]}
+    bodies = iter([{"data": completion}, completion, {"data": [1, 2]}])
+
+    def fake_handle(self, request):
+        return httpx.Response(200, headers={"content-type": "application/json"},
+                              content=_json.dumps(next(bodies)).encode(), request=request)
+
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", fake_handle)
+    client = httpx.Client(transport=_UnwrapDataTransport())
+    assert client.post("http://x.invalid/chat/completions").json() == completion  # Cline's wrapper removed
+    assert client.post("http://x.invalid/chat/completions").json() == completion  # normal answer unchanged
+    assert client.get("http://x.invalid/models").json() == {"data": [1, 2]}  # model lists untouched

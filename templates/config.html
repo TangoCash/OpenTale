@@ -59,9 +59,10 @@
                                 <td><strong>{{ t("Model") }}</strong></td>
                                 <td>
                                     <div class="input-group input-group-sm">
-                                        <select class="form-select" name="model" id="modelSelect">
-                                            <option value="{{ raw_settings.model }}">{{ raw_settings.model }}</option>
-                                        </select>
+                                        <input type="text" class="form-control" name="model" id="modelSelect" list="modelOptions"
+                                               value="{{ raw_settings.model }}" autocomplete="off" spellcheck="false"
+                                               placeholder="{{ t('Pick from the list or type a model name') }}">
+                                        <datalist id="modelOptions"></datalist>
                                         <button type="button" class="btn btn-outline-secondary" id="refreshModelsBtn" title="{{ t('Refresh model list from API') }}">
                                             <i class="bi bi-arrow-clockwise"></i>
                                         </button>
@@ -338,30 +339,15 @@
 
     // ---------- Refresh model list from API ----------
     function populateModelSelect(models) {
-        const select = document.getElementById('modelSelect');
-        const currentValue = select.value;
-        select.innerHTML = '';
-        if (models.length === 0) {
-            select.innerHTML = '<option value="' + currentValue + '">' + currentValue + '</option>';
-            return;
-        }
+        // The list only suggests: a model the provider does not list (e.g. Cline's
+        // "cline-pass/…" models) can still be typed in.
+        const list = document.getElementById('modelOptions');
+        list.innerHTML = '';
         models.forEach(function(model) {
             const opt = document.createElement('option');
             opt.value = model;
-            opt.textContent = model;
-            if (model === currentValue) {
-                opt.selected = true;
-            }
-            select.appendChild(opt);
+            list.appendChild(opt);
         });
-        // If current value not in list, keep it as the first option
-        if (!models.includes(currentValue)) {
-            const opt = document.createElement('option');
-            opt.value = currentValue;
-            opt.textContent = currentValue + ' (current)';
-            opt.selected = true;
-            select.prepend(opt);
-        }
     }
 
     document.getElementById('refreshModelsBtn')?.addEventListener('click', function() {

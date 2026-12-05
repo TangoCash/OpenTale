@@ -8,6 +8,8 @@ import urllib.error
 import json as json_module
 from typing import Dict, List, Optional
 
+import httpx
+
 from langchain_openai import ChatOpenAI
 from langchain_core.messages import HumanMessage, SystemMessage, AIMessage
 
@@ -97,6 +99,40 @@ class ContextTooLongError(Exception):
         )
 
 
+class _UnwrapDataTransport(httpx.HTTPTransport):
+    """Some gateways (the Cline API) wrap a non-streamed chat completion in {"data": {...}}.
+    OpenAI clients expect the completion itself, so the wrapper is removed. Streamed answers
+    and every other response pass through unchanged."""
+
+    def handle_request(self, request):
+        response = super().handle_request(request)
+        if "application/json" not in response.headers.get("content-type", ""):
+            return response
+        response.read()
+        try:
+            body = json_module.loads(response.content)
+        except ValueError:
+            return response
+        inner = body.get("data") if isinstance(body, dict) else None
+        if not (isinstance(inner, dict) and "choices" in inner and "choices" not in body):
+            return response
+        headers = [(k, v) for k, v in response.headers.items()
+                   if k.lower() not in ("content-length", "content-encoding", "transfer-encoding")]
+        return httpx.Response(response.status_code, headers=headers,
+                              content=json_module.dumps(inner).encode("utf-8"), request=request)
+
+
+_HTTP_CLIENT = None
+
+
+def _http_client() -> httpx.Client:
+    """One HTTP client for all model requests (keeps connections open between requests)."""
+    global _HTTP_CLIENT
+    if _HTTP_CLIENT is None:
+        _HTTP_CLIENT = httpx.Client(transport=_UnwrapDataTransport())
+    return _HTTP_CLIENT
+
+
 class BookAgents:
     def __init__(
         self,
@@ -131,8 +167,8 @@ class BookAgents:
             timeout=agent_config.get("timeout"),
             max_retries=2,  # transient network/server errors
         )
-        self.llm = ChatOpenAI(**client_kwargs)
-        self.streaming_llm = ChatOpenAI(**client_kwargs)
+        self.llm = ChatOpenAI(**client_kwargs, http_client=_http_client())
+        self.streaming_llm = ChatOpenAI(**client_kwargs, http_client=_http_client())
         self.context_size = int(agent_config.get("context_size") or 0)
         self.max_tokens = int(agent_config.get("max_tokens") or 0)
 
