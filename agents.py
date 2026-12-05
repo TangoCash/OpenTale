@@ -1123,6 +1123,18 @@ Output only FIX blocks for this one issue, following your output format rules.""
             for engine, reason in data.get("unresponsive_engines") or []:
                 BookAgents._search_problems[engine] = reason
             simplified = []
+            # Encyclopedia engines (wikipedia, wikidata) answer with an info box: the article's
+            # summary, not a normal result. It is the most reliable fact source, so it comes first.
+            for box in data.get("infoboxes") or []:
+                links = [u.get("url") for u in box.get("urls") or [] if u.get("url")]
+                simplified.append({
+                    "title": box.get("infobox", ""),
+                    "url": box.get("id") or (links[0] if links else ""),
+                    "content": box.get("content", ""),
+                    "engine": box.get("engine", ""),
+                    "score": 0.0,
+                    "category": "infobox",
+                })
             for r in results:
                 simplified.append({
                     "title": r.get("title", ""),
@@ -1157,6 +1169,31 @@ Output only FIX blocks for this one issue, following your output format rules.""
     RESEARCH_PREVIOUS_BRIEF_CHARS = 4000
     RESEARCH_RESULTS_PER_QUERY = 5
     RESEARCH_SNIPPET_CHARS = 600
+    RESEARCH_INFOBOX_CHARS = 1500
+    RESEARCH_TOPICS = 3
+    _TOPIC_LINE = re.compile(r"^\s*(?:[-*•]+\s*)?(?:topic|thema|thème|tema)\s*[:：]\s*(.+?)\s*$", re.I)
+
+    @classmethod
+    def _split_topics(cls, answer: str) -> tuple:
+        """The model's answer without its "Topic: …" lines, and those topics
+        (encyclopedia article titles, at most four words each)."""
+        rest, topics = [], []
+        for line in (answer or "").splitlines():
+            m = cls._TOPIC_LINE.match(line)
+            if not m:
+                rest.append(line)
+                continue
+            topic = m.group(1).strip().strip('"„“”\'`').strip()
+            if topic and len(topic.split()) <= 4 and topic.lower() not in (t.lower() for t in topics):
+                topics.append(topic)
+        return "\n".join(rest), topics
+
+    @staticmethod
+    def _with_encyclopedia(engines: str) -> str:
+        """The engine list plus wikipedia for topic searches ("" stays "": the instance default)."""
+        if not engines or "wikipedia" in engines.split(","):
+            return engines
+        return engines + ",wikipedia"
 
     @staticmethod
     def _trim(text: str, limit: int, keep_end: bool = False) -> str:
@@ -1222,6 +1259,9 @@ Output only FIX blocks for this one issue, following your output format rules.""
             "seafaring), technology and objects, historical period, customs, flora and fauna.\n\n"
             "Rules:\n"
             "- 3 to 5 queries, one per line, nothing else (no numbering, no explanations).\n"
+            "- After the queries add 1 to 3 lines 'Topic: <term>': titles of encyclopedia articles "
+            f"(1-3 words, in {self.language or 'English'}) about the real-world subjects of the "
+            "chapter, e.g. 'Topic: Leuchtturm' or 'Topic: Nebelhorn'.\n"
             "- Never search for invented names of characters, places or organisations: replace them "
             "by what they are (an invented North Sea island -> 'Nordseeinsel Winter Alltag').\n"
             "- Short and concrete, like a person types into a search engine (3-8 words).\n"
@@ -1243,7 +1283,7 @@ Output only FIX blocks for this one issue, following your output format rules.""
             f"{story}"
             f"World setting:\n{self._trim(world_theme, self.RESEARCH_WORLD_CHARS)}\n\n"
             f"Characters:\n{self._trim(characters, self.RESEARCH_CHARACTERS_CHARS)}\n\n"
-            "Search queries (one per line):"
+            "Search queries (one per line), then the Topic lines:"
         )
         msgs = [SystemMessage(content=system_text), HumanMessage(content=prompt)]
         self._save_debug_messages(
@@ -1253,12 +1293,16 @@ Output only FIX blocks for this one issue, following your output format rules.""
         # Not localized: the query language is part of the rules above
         self._check_size(msgs)
         response = self.llm.invoke(msgs)
-        queries = self._parse_queries(response.content, limit=8)
+        answer, topics = self._split_topics(response.content)
+        queries = self._parse_queries(answer, limit=8)
         names = self._story_names(characters, world_theme)
         if names:
-            clean = [q for q in queries if not (set(re.findall(r"\w{4,}", q.lower())) & names)]
-            queries = clean or queries
-        return queries[:5]
+            def no_names(items):
+                return [q for q in items if not (set(re.findall(r"\w{4,}", q.lower())) & names)]
+            queries = no_names(queries) or queries
+            topics = no_names(topics)
+        self._last_topics = topics[:self.RESEARCH_TOPICS]
+        return queries[:5] + self._last_topics
 
     def fetch_research_results(
         self, searxng_host: str, chapter_title: str, chapter_outline: str,
@@ -1271,18 +1315,23 @@ Output only FIX blocks for this one issue, following your output format rules.""
         BookAgents._debug_instance = self.debug
         BookAgents._search_problems = {}
         self._last_result_count = 0
+        self._last_topics = []
         queries = self._build_research_queries(
             chapter_title, chapter_outline, world_theme, characters, story_so_far
         )
         self._last_queries = queries
         if not queries:
             return []
+        topics = set(getattr(self, "_last_topics", []) or [])
+        language = self.search_language()
+
+        def search(query):
+            # Topics are encyclopedia titles: wikipedia answers them with the article summary
+            use = self._with_encyclopedia(engines) if query in topics else engines
+            return self._searxng_search(searxng_host, query, language=language, engines=use)
+
         with ThreadPoolExecutor(max_workers=2) as pool:
-            language = self.search_language()
-            per_query = list(pool.map(
-                lambda q: self._searxng_search(searxng_host, q, language=language, engines=engines),
-                queries,
-            ))
+            per_query = list(pool.map(search, queries))
         all_results, seen_urls = [], set()
         for query, results in zip(queries, per_query):
             taken = 0
@@ -1293,9 +1342,12 @@ Output only FIX blocks for this one issue, following your output format rules.""
                     continue
                 if not self._is_relevant(query, r):
                     continue
+                # A one-word topic matches any shop or brand of that name: keep the encyclopedia only
+                if query in topics and r.get("category") != "infobox" and r.get("engine") not in ("wikipedia", "wikidata"):
+                    continue
                 seen_urls.add(r["url"])
-                all_results.append({**r, "query": query,
-                                    "content": self._trim(r["content"], self.RESEARCH_SNIPPET_CHARS)})
+                limit = self.RESEARCH_INFOBOX_CHARS if r.get("category") == "infobox" else self.RESEARCH_SNIPPET_CHARS
+                all_results.append({**r, "query": query, "content": self._trim(r["content"], limit)})
                 taken += 1
         self._last_result_count = len(all_results)
         return all_results

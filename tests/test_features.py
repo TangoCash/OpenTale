@@ -581,3 +581,63 @@ def test_research_filters_story_names_and_unrelated_results():
         "Tunnel hinter Leuchtturm Beschaffenheit", {"title": "UGG - Vinted", "content": "Seconde main"})
     assert BookAgents._is_relevant(
         "Nordsee Winter Temperatur", {"title": "Klima Nordsee", "content": "Im Winter 3 Grad Temperatur"})
+
+
+def test_research_reads_infoboxes_and_searches_topics_in_wikipedia(monkeypatch):
+    import json as _json
+    from urllib.parse import parse_qs, urlparse
+
+    from agents import BookAgents
+
+    calls = []
+
+    class FakeResponse:
+        def __init__(self, body):
+            self.body = body
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return _json.dumps(self.body).encode()
+
+    def fake_urlopen(req, timeout=0):
+        q = parse_qs(urlparse(req.full_url).query)
+        calls.append((q["q"][0], q.get("engines", [""])[0]))
+        if q["q"][0] == "Leuchtturm":
+            return FakeResponse({"results": [], "infoboxes": [{
+                "infobox": "Leuchtturm", "id": "https://de.wikipedia.org/wiki/Leuchtturm",
+                "content": "Als Leuchtturm wird ein Turm bezeichnet, der eine Befeuerung trägt.",
+                "engine": "wikipedia"}]})
+        if q["q"][0] == "Nebelhorn":
+            return FakeResponse({"results": [{"title": "Nebelhorn Shop", "url": "https://shop.invalid",
+                                              "content": "Nebelhorn kaufen", "engine": "bing"}]})
+        return FakeResponse({"results": []})
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+
+    class FakeLLM:
+        def invoke(self, msgs):
+            class R:
+                content = ("Leuchtturm Aufbau Innenraum\nNordsee Nebel Winter\n"
+                           "Topic: Leuchtturm\n- Thema: Jana Hollmann\nTopic: Nebelhorn")
+            return R()
+
+    agents = BookAgents.__new__(BookAgents)
+    agents.llm, agents.debug, agents.language = FakeLLM(), False, "German"
+    agents._save_debug_messages = lambda *a, **k: None
+    agents._check_size = lambda *a, **k: None
+    results = agents.fetch_research_results(
+        "http://searx.invalid", "Kapitel 2", "Jana steigt in den Leuchtturm", "",
+        "[Jana Hollmann]:\n- Role: keeper\n", engines="bing,mojeek")
+
+    assert agents._last_topics == ["Leuchtturm", "Nebelhorn"]  # the story name is dropped
+    engines_by_query = dict(calls)
+    assert engines_by_query["Leuchtturm"] == "bing,mojeek,wikipedia"
+    assert engines_by_query["Leuchtturm Aufbau Innenraum"] == "bing,mojeek"
+    assert len(results) == 1 and results[0]["category"] == "infobox"
+    assert results[0]["url"] == "https://de.wikipedia.org/wiki/Leuchtturm"
+    assert BookAgents._with_encyclopedia("") == ""
