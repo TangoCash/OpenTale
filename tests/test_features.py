@@ -641,3 +641,43 @@ def test_research_reads_infoboxes_and_searches_topics_in_wikipedia(monkeypatch):
     assert len(results) == 1 and results[0]["category"] == "infobox"
     assert results[0]["url"] == "https://de.wikipedia.org/wiki/Leuchtturm"
     assert BookAgents._with_encyclopedia("") == ""
+
+
+def test_research_names_from_bold_world_headings_and_fallback_topics():
+    from agents import BookAgents
+
+    world = ("**Nordhagen Island**\n- Key Features: x\n\n**Leuchtturm von Nordhagen**\n- y\n\n"
+             "**Dorf Nordhagen**\n- z\n\n**Hafen**\n- w\n")
+    names = BookAgents._story_names("[Hermann Nörte]:\n- Role: keeper\n", world)
+    assert "nordhagen" in names and "hermann" in names
+    assert "leuchtturm" not in names and "dorf" not in names
+
+    class FakeLLM:
+        def invoke(self, msgs):
+            class R:
+                content = "Tunnelbau Nordhagen Steinplatten\nHafen Nordhagen Signalposten Hermann Nörte"
+            return R()
+
+    agents = BookAgents.__new__(BookAgents)
+    agents.llm, agents.debug, agents.language = FakeLLM(), False, "German"
+    agents._save_debug_messages = lambda *a, **k: None
+    agents._check_size = lambda *a, **k: None
+    queries = agents._build_research_queries("K", "plan", world, "[Hermann Nörte]:\n- Role: keeper\n")
+    # every query had a story name: the names are cut out instead of keeping the queries as they were
+    assert queries[:2] == ["Tunnelbau Steinplatten", "Hafen Signalposten"]
+    # no Topic lines: topics come from the queries
+    assert agents._last_topics == ["Tunnelbau", "Hafen"]
+
+
+def test_messages_alternate_roles_for_strict_chat_templates():
+    from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+
+    from agents import BookAgents
+
+    msgs = BookAgents._alternate_roles([
+        SystemMessage(content="A"), AIMessage(content="hello"), HumanMessage(content="idea"),
+        HumanMessage(content="now finalize"), SystemMessage(content="B"),
+    ])
+    assert [type(m).__name__ for m in msgs] == ["SystemMessage", "HumanMessage", "AIMessage", "HumanMessage"]
+    assert msgs[0].content == "A\n\nB"
+    assert msgs[3].content == "idea\n\nnow finalize"

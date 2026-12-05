@@ -182,13 +182,36 @@ class BookAgents:
         if used > budget:
             raise ContextTooLongError(used, budget, self.context_size)
 
+    @staticmethod
+    def _alternate_roles(msgs: List) -> List:
+        """Strict chat templates (Mistral, Gemma, ...) only accept one system message at the
+        start followed by alternating user/assistant turns, starting with the user. Other
+        models do not care, so every request gets this shape: system messages are merged into
+        one, consecutive messages of the same role are joined, and a conversation that would
+        start with the assistant gets a short user turn first."""
+        system = [m.content for m in msgs if isinstance(m, SystemMessage) and str(m.content).strip()]
+        turns: List = []
+        for m in msgs:
+            if isinstance(m, SystemMessage):
+                continue
+            role = AIMessage if isinstance(m, AIMessage) else HumanMessage
+            if turns and isinstance(turns[-1], role) and isinstance(turns[-1].content, str) \
+                    and isinstance(m.content, str):
+                turns[-1] = role(content=f"{turns[-1].content}\n\n{m.content}")
+            else:
+                turns.append(role(content=m.content))
+        if not turns or isinstance(turns[0], AIMessage):
+            turns.insert(0, HumanMessage(content="Begin."))
+        head = [SystemMessage(content="\n\n".join(system))] if system else []
+        return head + turns
+
     def _invoke(self, msgs: List):
-        msgs = self._localize(msgs)
+        msgs = self._alternate_roles(self._localize(msgs))
         self._check_size(msgs)
         return self.llm.invoke(msgs)
 
     def _stream(self, msgs: List):
-        msgs = self._localize(msgs)
+        msgs = self._alternate_roles(self._localize(msgs))
         self._check_size(msgs)
         return self.streaming_llm.stream(msgs)
 
@@ -1218,15 +1241,16 @@ Output only FIX blocks for this one issue, following your output format rules.""
 
     @staticmethod
     def _is_relevant(query: str, result: dict) -> bool:
-        """A result must mention the query's words: at least two of its longer words (or the
-        only one). Search engines answer unknown words (invented names) with unrelated pages,
-        e.g. shop listings or adverts, which must not reach the research brief."""
+        """A result must mention the query's words: half of its longer words, at least two (or
+        all of them when the query has fewer). Search engines answer unknown words (invented
+        names) and long queries with unrelated pages, e.g. shops, brands or adverts, which must
+        not reach the research brief."""
         words = {w for w in re.findall(r"\w{4,}", query.lower())}
         if not words:
             return True
         text = f"{result.get('title', '')} {result.get('content', '')}".lower()
         hits = sum(1 for w in words if w in text)
-        return hits >= min(2, len(words))
+        return hits >= min(len(words), max(2, (len(words) + 1) // 2))
 
     @staticmethod
     def _story_names(characters: str, world_theme: str) -> set:
@@ -1236,8 +1260,20 @@ Output only FIX blocks for this one issue, following your output format rules.""
         names = set()
         for m in re.finditer(r"(?m)^\s*\\?\[([^\]\n\\]{2,60})\\?\]\s*:", characters or ""):
             names.update(re.findall(r"\w{4,}", m.group(1).lower()))
-        for m in re.finditer(r"(?m)^\s*(?:#{1,4}\s+|\\?\[)([^\s\]\\#]{4,40})\\?\]?\s*:?\s*$", world_theme or ""):
-            names.add(m.group(1).lower())
+        # World headings: "## Nordhagen", "[LEUCHTTURM NORDHAGEN]:", "**Leuchtturm von Nordhagen**"
+        heading = re.compile(r"(?m)^\s*(?:#{1,4}\s+(.+?)|\\?\[([^\]\n]+?)\\?\]\s*:?|\*\*([^*\n]+?)\*\*\s*:?)\s*$")
+        counts: dict = {}
+        for m in heading.finditer(world_theme or ""):
+            text = (m.group(1) or m.group(2) or m.group(3) or "").lower()
+            words = re.findall(r"\w{4,}", text)
+            if len(words) == 1 and not m.group(3):
+                names.add(words[0])  # "## Nordhagen", "[Seewolf]:" name one thing ("**Hafen**" may be generic)
+            # "Leuchtturm von Nordhagen": what follows von/of/de is a name
+            names.update(re.findall(r"\b(?:von|vom|of|de|du|van|di)\s+(\w{4,})", text))
+            for w in set(words):
+                counts[w] = counts.get(w, 0) + 1
+        # A word in several headings (Dorf Nordhagen, Hafen von Nordhagen) is the setting's own name
+        names.update(w for w, c in counts.items() if c >= 2)
         return names
 
     def search_language(self) -> str:
@@ -1259,9 +1295,10 @@ Output only FIX blocks for this one issue, following your output format rules.""
             "seafaring), technology and objects, historical period, customs, flora and fauna.\n\n"
             "Rules:\n"
             "- 3 to 5 queries, one per line, nothing else (no numbering, no explanations).\n"
-            "- After the queries add 1 to 3 lines 'Topic: <term>': titles of encyclopedia articles "
-            f"(1-3 words, in {self.language or 'English'}) about the real-world subjects of the "
-            "chapter, e.g. 'Topic: Leuchtturm' or 'Topic: Nebelhorn'.\n"
+            "- After the queries add 1 to 3 lines 'Topic: <term>': exact titles of existing "
+            f"Wikipedia articles in {self.language or 'English'} about the real-world subjects of "
+            "the chapter, usually a single noun, e.g. 'Topic: Leuchtturm', 'Topic: Nebelhorn', "
+            "'Topic: Gezeiten' (not 'Leuchtturmarchitektur Norddeutschland').\n"
             "- Never search for invented names of characters, places or organisations: replace them "
             "by what they are (an invented North Sea island -> 'Nordseeinsel Winter Alltag').\n"
             "- Short and concrete, like a person types into a search engine (3-8 words).\n"
@@ -1296,11 +1333,25 @@ Output only FIX blocks for this one issue, following your output format rules.""
         answer, topics = self._split_topics(response.content)
         queries = self._parse_queries(answer, limit=8)
         names = self._story_names(characters, world_theme)
+        def has_name(text):
+            return bool(set(re.findall(r"\w{4,}", text.lower())) & names)
+
+        def strip_names(text):
+            words = [w for w in text.split() if not has_name(w)]
+            return " ".join(words) if len(words) >= 2 else ""
+
         if names:
-            def no_names(items):
-                return [q for q in items if not (set(re.findall(r"\w{4,}", q.lower())) & names)]
-            queries = no_names(queries) or queries
-            topics = no_names(topics)
+            # Queries with story names: drop them, or (if every query has one) cut the names out
+            clean = [q for q in queries if not has_name(q)]
+            queries = clean or [s for s in (strip_names(q) for q in queries) if s]
+            topics = [t for t in topics if not has_name(t)]
+        if not topics:
+            # The model left out the Topic lines: the first noun-like word of each query
+            for q in queries:
+                word = next((w for w in re.findall(r"\w{5,}", q) if not w.isdigit()), "")
+                if word and word.lower() not in (t.lower() for t in topics):
+                    topics.append(word)
+        topics = [t for t in topics if t.lower() not in (q.lower() for q in queries)]
         self._last_topics = topics[:self.RESEARCH_TOPICS]
         return queries[:5] + self._last_topics
 
@@ -1325,10 +1376,24 @@ Output only FIX blocks for this one issue, following your output format rules.""
         topics = set(getattr(self, "_last_topics", []) or [])
         language = self.search_language()
 
+        def encyclopedic(results):
+            return [r for r in results
+                    if r.get("category") == "infobox" or r.get("engine") in ("wikipedia", "wikidata")]
+
         def search(query):
-            # Topics are encyclopedia titles: wikipedia answers them with the article summary
-            use = self._with_encyclopedia(engines) if query in topics else engines
-            return self._searxng_search(searxng_host, query, language=language, engines=use)
+            if query not in topics:
+                return self._searxng_search(searxng_host, query, language=language, engines=engines)
+            # Topics are encyclopedia titles: wikipedia answers them with the article summary.
+            # It needs the exact title, so "Tunnel (Bauwerk)" or "Inselleben Nordsee" fall back
+            # to their single words ("Tunnel", "Nordsee").
+            use = self._with_encyclopedia(engines)
+            words = re.findall(r"\w{4,}", re.sub(r"\(.*?\)", " ", query))
+            tries = [query] + [w for w in sorted(words, key=len, reverse=True) if w.lower() != query.lower()][:2]
+            for attempt in tries:
+                found = encyclopedic(self._searxng_search(searxng_host, attempt, language=language, engines=use))
+                if found:
+                    return found
+            return []
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             per_query = list(pool.map(search, queries))
@@ -1340,10 +1405,9 @@ Output only FIX blocks for this one issue, following your output format rules.""
                     break
                 if not r["url"] or r["url"] in seen_urls or not (r["content"] or "").strip():
                     continue
-                if not self._is_relevant(query, r):
-                    continue
-                # A one-word topic matches any shop or brand of that name: keep the encyclopedia only
-                if query in topics and r.get("category") != "infobox" and r.get("engine") not in ("wikipedia", "wikidata"):
+                # Topic searches return encyclopedia hits only (see search()); other results
+                # must mention the query's words
+                if query not in topics and not self._is_relevant(query, r):
                     continue
                 seen_urls.add(r["url"])
                 limit = self.RESEARCH_INFOBOX_CHARS if r.get("category") == "infobox" else self.RESEARCH_SNIPPET_CHARS
